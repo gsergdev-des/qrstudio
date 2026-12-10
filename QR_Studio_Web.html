@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Studio</title>
+<meta name="claude:search" content="Генератор векторных QR-кодов с логотипом в браузере. Выбираешь тип содержимого (ссылка, текст, email, телефон, SMS, Wi-Fi, визитка), стиль модулей и угловых маркеров, цвета, подложку под логотип и подпись, видишь живое превью и сохраняешь SVG или PNG. Есть пакетная генерация из списка в ZIP и пресеты оформления. Похоже на онлайн-конструктор QR-кодов для печати.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: инструмент допечатной подготовки, точный и спокойный
+   IDEA приборная панель: большой оттиск кода на белом поле, под ним показания прибора
+   PICTURE живой QR-код в натуральную величину превью, меняется от каждого контрола
+   COLOUR алюминий #e9eaec, чёрный, оранжевая стрелка #ff4f00 для важного; ночь #141517
+   TYPE Geist 600 для заголовка и показаний + Geist для текста
+   LAYOUT ноутбук: слева превью с показаниями (липкое), справа вкладки настроек; телефон: заголовок, превью, настройки */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#cfd1d5,#33363b);--acc:#ff4f00;--ok:light-dark(#0b7a3b,#4cc77f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.top{padding:22px max(4vw,16px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600}
+.top p{margin:0;color:var(--mute);max-width:62ch}
+.app{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;padding:14px max(4vw,16px) 40px;max-width:1320px;margin:0 auto;align-items:start}
+.stage{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.paper{background:#fff;border-radius:8px;display:grid;place-items:center;padding:clamp(12px,3vw,28px);min-height:300px;background-image:linear-gradient(45deg,#f1f1f1 25%,transparent 25%,transparent 75%,#f1f1f1 75%),linear-gradient(45deg,#f1f1f1 25%,transparent 25%,transparent 75%,#f1f1f1 75%);background-size:18px 18px;background-position:0 0,9px 9px}
+.paper svg{width:100%;height:auto;max-height:68vh;display:block}
+.read{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 2px 0;font-weight:500}
+.read span{white-space:nowrap}
+.read b{font-weight:600}
+.warn{margin:10px 2px 0;padding:8px 12px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent);display:none}
+.warn.on{display:block}
+.err{color:var(--acc);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+button,.btn{font:inherit;font-weight:500;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{color:var(--mute);font-size:14px;min-height:1.5em;margin:8px 2px 0}
+.ctrl{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 4px}
+.tabs button{border:0;border-radius:0;background:none;flex:none;padding:0 12px;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.pane{padding:16px;display:none}
+.pane.on{display:grid;gap:14px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+label.f>span{color:var(--mute)}
+input[type=text],input[type=number],input[type=url],input[type=email],input[type=tel],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.col{display:flex;gap:8px;align-items:center}
+input[type=color]{width:52px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:3px;flex:none}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:30px}
+.dim{opacity:.45;pointer-events:none}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:12px}
+.sub{font-size:14px;color:var(--mute);margin:0}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:none}
+.bar.on{display:block}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stage{position:static}}
+@media(max-width:520px){.two,.three{grid-template-columns:minmax(0,1fr)}.preset{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.paper svg{transition:opacity .15s}}
+</style>
+</head>
+<body>
+<header class="top">
+<h1>QR Studio</h1>
+<p>Векторный QR-код с логотипом: настройте справа, сохраните SVG для печати или PNG.</p>
+</header>
+
+<main class="app">
+<section class="stage" aria-label="Превью">
+<div class="paper" id="prev"></div>
+<div class="read" id="read"></div>
+<div class="warn" id="warn"></div>
+<div class="row">
+<button class="main" id="saveSvg" type="button">Сохранить SVG</button>
+<button id="savePng" type="button">Сохранить PNG</button>
+<button id="copySvg" type="button">Копировать SVG</button>
+</div>
+<div class="note" id="note"></div>
+</section>
+
+<section class="ctrl" aria-label="Настройки">
+<div class="tabs" role="tablist">
+<button type="button" role="tab" aria-selected="true" data-tab="content">Содержимое</button>
+<button type="button" role="tab" aria-selected="false" data-tab="look">Вид</button>
+<button type="button" role="tab" aria-selected="false" data-tab="logo">Логотип</button>
+<button type="button" role="tab" aria-selected="false" data-tab="cap">Подпись и экспорт</button>
+<button type="button" role="tab" aria-selected="false" data-tab="batch">Пакет</button>
+</div>
+
+<div class="pane on" id="p-content">
+<label class="f"><span>Тип содержимого</span>
+<select id="type"><option value="0">Ссылка (URL)</option><option value="1">Текст</option><option value="2">Email</option><option value="3">Телефон</option><option value="4">SMS</option><option value="5">Wi-Fi</option><option value="6">Визитка (vCard)</option></select></label>
+<fieldset data-type="0"><label class="f"><span>Адрес (https:// добавится сам)</span><input id="url" type="text" inputmode="url"></label></fieldset>
+<fieldset data-type="1"><label class="f"><span>Текст</span><textarea id="text"></textarea></label></fieldset>
+<fieldset data-type="2"><label class="f"><span>Email получателя</span><input id="email" type="email"></label><label class="f"><span>Тема письма</span><input id="emailSubj" type="text"></label><label class="f"><span>Текст письма</span><textarea id="emailBody"></textarea></label></fieldset>
+<fieldset data-type="3"><label class="f"><span>Номер телефона</span><input id="phone" type="tel"></label></fieldset>
+<fieldset data-type="4"><label class="f"><span>Номер телефона</span><input id="smsNum" type="tel"></label><label class="f"><span>Текст сообщения</span><textarea id="smsText"></textarea></label></fieldset>
+<fieldset data-type="5"><label class="f"><span>Имя сети (SSID)</span><input id="wifiSsid" type="text"></label><label class="f"><span>Пароль</span><input id="wifiPass" type="text"></label>
+<div class="two"><label class="f"><span>Шифрование</span><select id="wifiSec"><option value="0">WPA / WPA2 / WPA3</option><option value="1">WEP</option><option value="2">Без пароля</option></select></label><label class="chk"><input id="wifiHidden" type="checkbox">Скрытая сеть</label></div></fieldset>
+<fieldset data-type="6"><div class="two"><label class="f"><span>Имя</span><input id="vcFirst" type="text"></label><label class="f"><span>Фамилия</span><input id="vcLast" type="text"></label><label class="f"><span>Организация</span><input id="vcOrg" type="text"></label><label class="f"><span>Должность</span><input id="vcTitle" type="text"></label><label class="f"><span>Рабочий телефон</span><input id="vcPhone" type="tel"></label><label class="f"><span>Мобильный</span><input id="vcMobile" type="tel"></label><label class="f"><span>Email</span><input id="vcEmail" type="email"></label><label class="f"><span>Сайт</span><input id="vcUrl" type="text"></label></div><label class="f"><span>Адрес</span><input id="vcAddr" type="text"></label></fieldset>
+</div>
+
+<div class="pane" id="p-look">
+<div class="preset"><select id="presetSel" aria-label="Пресет оформления"></select><button type="button" id="presetDel">Удалить</button><button type="button" id="presetSave">Сохранить как…</button></div>
+<div class="preset" id="presetNameRow" hidden><input id="presetName" type="text" placeholder="Название пресета" aria-label="Название пресета"><button type="button" id="presetOk">Сохранить</button><button type="button" id="presetCancel">Отмена</button></div>
+<div class="two">
+<label class="f"><span>Коррекция ошибок</span><select id="ecl"><option value="0">Авто (H с логотипом, иначе M)</option><option value="1">L — до 7% потерь</option><option value="2">M — до 15% потерь</option><option value="3">Q — до 25% потерь</option><option value="4">H — до 30% потерь</option></select></label>
+<label class="f"><span>Белое поле, модулей (норма 4)</span><input id="quiet" type="number" min="0" max="10" step="1"></label>
+<label class="f"><span>Стиль модулей</span><select id="moduleStyle"><option value="0">Квадраты</option><option value="1">Плавный контур</option><option value="2">Скруглённые модули</option><option value="3">Точки</option></select></label>
+<label class="f" id="wRound"><span>Скругление: <b id="roundnessV"></b>%</span><input id="roundness" type="range" min="0" max="50" step="1"></label>
+<label class="f" id="wScale"><span>Размер модуля: <b id="moduleScaleV"></b>%</span><input id="moduleScale" type="range" min="30" max="100" step="1"></label>
+<label class="f"><span>Рамка «глаз»</span><select id="eyeOuter"><option value="0">Квадрат</option><option value="1">Скруглённая</option><option value="2">Круг</option></select></label>
+<label class="f"><span>Центр «глаз»</span><select id="eyeInner"><option value="0">Квадрат</option><option value="1">Скруглённый</option><option value="2">Круг</option></select></label>
+</div>
+<div class="three">
+<label class="f"><span>Цвет кода</span><input id="codeColor" type="color"></label>
+<div class="f"><label class="chk"><input id="eyeOwn" type="checkbox">Свой цвет «глаз»</label><input id="eyeColor" type="color" aria-label="Цвет глаз"></div>
+<div class="f"><label class="chk"><input id="bgOn" type="checkbox">Фон</label><input id="bgColor" type="color" aria-label="Цвет фона"></div>
+</div>
+</div>
+
+<div class="pane" id="p-logo">
+<label class="chk"><input id="logoOn" type="checkbox">Логотип в центре</label>
+<div id="logoBox" style="display:grid;gap:14px">
+<label class="f"><span>Файл SVG или PNG</span><input id="logoFile" type="file" accept=".svg,.png,image/svg+xml,image/png"></label>
+<p class="sub" id="logoName">Файл не выбран.</p>
+<label class="f"><span>Размер логотипа: <b id="logoPctV"></b>% от кода</span><input id="logoPct" type="range" min="5" max="30" step="1"></label>
+<label class="chk"><input id="plateOn" type="checkbox">Подложка под логотипом</label>
+<div id="plateBox" style="display:grid;gap:14px">
+<label class="f"><span>Размер подложки: <b id="platePctV"></b>% от кода</span><input id="platePct" type="range" min="5" max="40" step="1"></label>
+<div class="two">
+<label class="f"><span>Форма</span><select id="plateShape"><option value="0">Квадрат</option><option value="1">Круг</option><option value="2">Скруглённый квадрат</option><option value="3">Прямоугольник по логотипу</option></select></label>
+<label class="f" id="wRad"><span>Скругление углов: <b id="plateRadiusV"></b>%</span><input id="plateRadius" type="range" min="0" max="50" step="1"></label>
+<label class="f"><span>Цвет подложки</span><input id="plateColor" type="color"></label>
+<label class="f"><span>Обводка, % модуля (0 — нет)</span><input id="plateStroke" type="number" min="0" max="100" step="5"></label>
+<label class="f"><span>Цвет обводки</span><input id="plateStrokeColor" type="color"></label>
+</div>
+</div>
+<label class="chk"><input id="cutout" type="checkbox">Вырезать модули под логотипом</label>
+</div>
+</div>
+
+<div class="pane" id="p-cap">
+<label class="chk"><input id="captionOn" type="checkbox">Подпись под кодом</label>
+<label class="f"><span>Текст подписи ({text} — содержимое кода)</span><input id="captionText" type="text"></label>
+<div class="two">
+<label class="f"><span>Кегль, pt</span><input id="captionPt" type="number" min="3" max="72" step="0.5"></label>
+<label class="f"><span>Отступ от кода, мм</span><input id="captionGap" type="number" min="0" max="100" step="0.5"></label>
+<label class="f"><span>Размер кода в SVG, мм</span><input id="sizeMM" type="number" min="5" max="1000" step="1"></label>
+<label class="f"><span>Ширина PNG, px</span><select id="pngPx"><option>512</option><option>1024</option><option>2048</option><option>4096</option></select></label>
+</div>
+<p class="sub">SVG сохраняется в миллиметрах и вставляется в InDesign или Illustrator в натуральную величину. Цвета в SVG — RGB; для CMYK и Pantone используйте скрипт для InDesign.</p>
+</div>
+
+<div class="pane" id="p-batch">
+<p class="sub">По строке на код. Первый столбец — содержимое, второй (необязательно) — подпись. Ниже пример.</p>
+<label class="f"><span>Список</span><textarea id="batchText" style="min-height:150px"></textarea></label>
+<div class="two">
+<label class="f"><span>Или файл CSV / TXT (UTF-8)</span><input id="batchFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+<label class="f"><span>Разделитель</span><select id="batchSep"><option value="0">Табуляция</option><option value="1">Точка с запятой</option><option value="2">Запятая</option><option value="3">Нет (строка целиком)</option></select></label>
+<label class="f"><span>Формат файлов</span><select id="batchFmt"><option value="svg">SVG</option><option value="png">PNG</option><option value="both">SVG и PNG</option></select></label>
+</div>
+<div class="row" style="margin-top:0"><button class="main" id="batchGo" type="button">Собрать ZIP</button><span class="sub" id="batchInfo"></span></div>
+<div class="bar" id="batchBar"><i></i></div>
+</div>
+</section>
+</main>
+
+<script>
+var QRCore = (function () {
+
+    // =====================================================================
+    // УТИЛИТЫ
+    // =====================================================================
+
+    function newArray(n, v) {
+        var a = [];
+        for (var i = 0; i < n; i++) a.push(v);
+        return a;
+    }
+
+    function newGrid(n, v) {
+        var g = [];
+        for (var i = 0; i < n; i++) g.push(newArray(n, v));
+        return g;
+    }
+
+    function trim(s) {
+        if (s === null || s === undefined) return "";
+        return String(s).replace(/^\s+|\s+$/g, "");
+    }
+
+    function utf8Bytes(str) {
+        var out = [];
+        for (var i = 0; i < str.length; i++) {
+            var c = str.charCodeAt(i);
+            if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+                var d = str.charCodeAt(i + 1);
+                if (d >= 0xDC00 && d <= 0xDFFF) {
+                    c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00);
+                    i++;
+                }
+            }
+            if (c < 0x80) {
+                out.push(c);
+            } else if (c < 0x800) {
+                out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+            } else if (c < 0x10000) {
+                out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+            } else {
+                out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63),
+                    0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+            }
+        }
+        return out;
+    }
+
+    // =====================================================================
+    // QR-КОДЕР (ISO/IEC 18004), порт алгоритма Nayuki на ES3
+    // =====================================================================
+
+    // Уровни: 0 = L, 1 = M, 2 = Q, 3 = H
+    var ECL_NAMES = ["L", "M", "Q", "H"];
+    var ECL_FORMAT = [1, 0, 3, 2];
+
+    var ECC_PER_BLOCK = [
+        [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+        [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+        [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+        [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+    ];
+
+    var NUM_BLOCKS = [
+        [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+        [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+        [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+        [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]
+    ];
+
+    var MODE_NUMERIC = { ind: 1, cc: [10, 12, 14] };
+    var MODE_ALNUM = { ind: 2, cc: [9, 11, 13] };
+    var MODE_BYTE = { ind: 4, cc: [8, 16, 16] };
+    var ALNUM_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+    function appendBits(val, len, bb) {
+        for (var i = len - 1; i >= 0; i--) bb.push((val >>> i) & 1);
+    }
+
+    function getBit(x, i) {
+        return ((x >>> i) & 1) !== 0;
+    }
+
+    function ccBits(mode, ver) {
+        return mode.cc[Math.floor((ver + 7) / 17)];
+    }
+
+    function makeSegment(text) {
+        var bits = [], mode, count, i, n;
+        if (/^[0-9]*$/.test(text)) {
+            mode = MODE_NUMERIC;
+            count = text.length;
+            for (i = 0; i < text.length; i += n) {
+                n = Math.min(text.length - i, 3);
+                appendBits(parseInt(text.substr(i, n), 10), n * 3 + 1, bits);
+            }
+        } else if (/^[A-Z0-9 $%*+.\/:\-]*$/.test(text)) {
+            mode = MODE_ALNUM;
+            count = text.length;
+            for (i = 0; i + 2 <= text.length; i += 2) {
+                appendBits(ALNUM_CHARS.indexOf(text.charAt(i)) * 45 +
+                    ALNUM_CHARS.indexOf(text.charAt(i + 1)), 11, bits);
+            }
+            if (i < text.length) appendBits(ALNUM_CHARS.indexOf(text.charAt(i)), 6, bits);
+        } else {
+            mode = MODE_BYTE;
+            var bytes = utf8Bytes(text);
+            count = bytes.length;
+            for (i = 0; i < bytes.length; i++) appendBits(bytes[i], 8, bits);
+        }
+        return { mode: mode, count: count, bits: bits };
+    }
+
+    function segmentBitLength(seg, ver) {
+        var cc = ccBits(seg.mode, ver);
+        if (seg.count >= (1 << cc)) return -1;
+        return 4 + cc + seg.bits.length;
+    }
+
+    function numRawDataModules(ver) {
+        var result = (16 * ver + 128) * ver + 64;
+        if (ver >= 2) {
+            var numAlign = Math.floor(ver / 7) + 2;
+            result -= (25 * numAlign - 10) * numAlign - 55;
+            if (ver >= 7) result -= 36;
+        }
+        return result;
+    }
+
+    function numDataCodewords(ver, ecl) {
+        return Math.floor(numRawDataModules(ver) / 8) -
+            ECC_PER_BLOCK[ecl][ver] * NUM_BLOCKS[ecl][ver];
+    }
+
+    function alignmentPositions(ver) {
+        if (ver === 1) return [];
+        var numAlign = Math.floor(ver / 7) + 2;
+        var size = ver * 4 + 17;
+        var step = (ver === 32) ? 26 :
+            Math.ceil((ver * 4 + 4) / (numAlign * 2 - 2)) * 2;
+        var result = [6];
+        for (var pos = size - 7; result.length < numAlign; pos -= step) {
+            result.splice(1, 0, pos);
+        }
+        return result;
+    }
+
+    // --- Reed–Solomon в GF(2^8), полином 0x11D ---
+
+    function gfMul(x, y) {
+        var z = 0;
+        for (var i = 7; i >= 0; i--) {
+            z = (z << 1) ^ ((z >>> 7) * 0x11D);
+            z ^= ((y >>> i) & 1) * x;
+        }
+        return z;
+    }
+
+    function rsDivisor(degree) {
+        var result = newArray(degree - 1, 0);
+        result.push(1);
+        var root = 1;
+        for (var i = 0; i < degree; i++) {
+            for (var j = 0; j < result.length; j++) {
+                result[j] = gfMul(result[j], root);
+                if (j + 1 < result.length) result[j] ^= result[j + 1];
+            }
+            root = gfMul(root, 2);
+        }
+        return result;
+    }
+
+    function rsRemainder(data, divisor) {
+        var result = newArray(divisor.length, 0);
+        for (var i = 0; i < data.length; i++) {
+            var factor = data[i] ^ result.shift();
+            result.push(0);
+            for (var j = 0; j < divisor.length; j++) {
+                result[j] ^= gfMul(divisor[j], factor);
+            }
+        }
+        return result;
+    }
+
+    function addEccAndInterleave(data, ver, ecl) {
+        var numBlocks = NUM_BLOCKS[ecl][ver];
+        var blockEccLen = ECC_PER_BLOCK[ecl][ver];
+        var rawCodewords = Math.floor(numRawDataModules(ver) / 8);
+        var numShortBlocks = numBlocks - rawCodewords % numBlocks;
+        var shortBlockLen = Math.floor(rawCodewords / numBlocks);
+
+        var blocks = [];
+        var divisor = rsDivisor(blockEccLen);
+        var i, j, k = 0;
+        for (i = 0; i < numBlocks; i++) {
+            var len = shortBlockLen - blockEccLen + (i < numShortBlocks ? 0 : 1);
+            var dat = data.slice(k, k + len);
+            k += len;
+            var ecc = rsRemainder(dat, divisor);
+            if (i < numShortBlocks) dat.push(0);
+            blocks.push(dat.concat(ecc));
+        }
+
+        var result = [];
+        for (i = 0; i < blocks[0].length; i++) {
+            for (j = 0; j < blocks.length; j++) {
+                if (i !== shortBlockLen - blockEccLen || j >= numShortBlocks) {
+                    result.push(blocks[j][i]);
+                }
+            }
+        }
+        return result;
+    }
+
+    // --- Матрица ---
+
+    function Matrix(ver, ecl) {
+        this.ver = ver;
+        this.ecl = ecl;
+        this.size = ver * 4 + 17;
+        this.modules = newGrid(this.size, false);
+        this.isFunction = newGrid(this.size, false);
+    }
+
+    Matrix.prototype.setF = function (x, y, dark) {
+        this.modules[y][x] = dark;
+        this.isFunction[y][x] = true;
+    };
+
+    Matrix.prototype.drawFunctionPatterns = function () {
+        var size = this.size, i, j;
+        for (i = 0; i < size; i++) {
+            this.setF(6, i, i % 2 === 0);
+            this.setF(i, 6, i % 2 === 0);
+        }
+        this.drawFinder(3, 3);
+        this.drawFinder(size - 4, 3);
+        this.drawFinder(3, size - 4);
+
+        var pos = alignmentPositions(this.ver);
+        var na = pos.length;
+        for (i = 0; i < na; i++) {
+            for (j = 0; j < na; j++) {
+                if ((i === 0 && j === 0) || (i === 0 && j === na - 1) ||
+                    (i === na - 1 && j === 0)) continue;
+                this.drawAlignment(pos[i], pos[j]);
+            }
+        }
+        this.drawFormatBits(0);
+        this.drawVersion();
+    };
+
+    Matrix.prototype.drawFinder = function (x, y) {
+        for (var dy = -4; dy <= 4; dy++) {
+            for (var dx = -4; dx <= 4; dx++) {
+                var dist = Math.max(Math.abs(dx), Math.abs(dy));
+                var xx = x + dx, yy = y + dy;
+                if (xx >= 0 && xx < this.size && yy >= 0 && yy < this.size) {
+                    this.setF(xx, yy, dist !== 2 && dist !== 4);
+                }
+            }
+        }
+    };
+
+    Matrix.prototype.drawAlignment = function (x, y) {
+        for (var dy = -2; dy <= 2; dy++) {
+            for (var dx = -2; dx <= 2; dx++) {
+                this.setF(x + dx, y + dy,
+                    Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+            }
+        }
+    };
+
+    Matrix.prototype.drawFormatBits = function (mask) {
+        var data = (ECL_FORMAT[this.ecl] << 3) | mask;
+        var rem = data, i;
+        for (i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        var bits = ((data << 10) | rem) ^ 0x5412;
+        var size = this.size;
+
+        for (i = 0; i <= 5; i++) this.setF(8, i, getBit(bits, i));
+        this.setF(8, 7, getBit(bits, 6));
+        this.setF(8, 8, getBit(bits, 7));
+        this.setF(7, 8, getBit(bits, 8));
+        for (i = 9; i < 15; i++) this.setF(14 - i, 8, getBit(bits, i));
+
+        for (i = 0; i < 8; i++) this.setF(size - 1 - i, 8, getBit(bits, i));
+        for (i = 8; i < 15; i++) this.setF(8, size - 15 + i, getBit(bits, i));
+        this.setF(8, size - 8, true);
+    };
+
+    Matrix.prototype.drawVersion = function () {
+        if (this.ver < 7) return;
+        var rem = this.ver, i;
+        for (i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+        var bits = (this.ver << 12) | rem;
+        for (i = 0; i < 18; i++) {
+            var bit = getBit(bits, i);
+            var a = this.size - 11 + i % 3;
+            var b = Math.floor(i / 3);
+            this.setF(a, b, bit);
+            this.setF(b, a, bit);
+        }
+    };
+
+    Matrix.prototype.drawCodewords = function (data) {
+        var i = 0, size = this.size;
+        for (var right = size - 1; right >= 1; right -= 2) {
+            if (right === 6) right = 5;
+            for (var vert = 0; vert < size; vert++) {
+                for (var j = 0; j < 2; j++) {
+                    var x = right - j;
+                    var upward = ((right + 1) & 2) === 0;
+                    var y = upward ? size - 1 - vert : vert;
+                    if (!this.isFunction[y][x] && i < data.length * 8) {
+                        this.modules[y][x] = getBit(data[i >>> 3], 7 - (i & 7));
+                        i++;
+                    }
+                }
+            }
+        }
+    };
+
+    function maskBit(mask, x, y) {
+        switch (mask) {
+            case 0: return (x + y) % 2 === 0;
+            case 1: return y % 2 === 0;
+            case 2: return x % 3 === 0;
+            case 3: return (x + y) % 3 === 0;
+            case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+            case 5: return x * y % 2 + x * y % 3 === 0;
+            case 6: return (x * y % 2 + x * y % 3) % 2 === 0;
+            default: return ((x + y) % 2 + x * y % 3) % 2 === 0;
+        }
+    }
+
+    Matrix.prototype.applyMask = function (mask) {
+        for (var y = 0; y < this.size; y++) {
+            for (var x = 0; x < this.size; x++) {
+                if (!this.isFunction[y][x] && maskBit(mask, x, y)) {
+                    this.modules[y][x] = !this.modules[y][x];
+                }
+            }
+        }
+    };
+
+    Matrix.prototype.penalty = function () {
+        var size = this.size, m = this.modules;
+        var result = 0, x, y, run, color, hist;
+        var self = this;
+
+        function addHistory(len, h) {
+            if (h[0] === 0) len += size;
+            h.pop();
+            h.unshift(len);
+        }
+
+        function countPatterns(h) {
+            var n = h[1];
+            var core = n > 0 && h[2] === n && h[3] === n * 3 && h[4] === n && h[5] === n;
+            return (core && h[0] >= n * 4 && h[6] >= n ? 1 : 0) +
+                (core && h[6] >= n * 4 && h[0] >= n ? 1 : 0);
+        }
+
+        function terminate(col, len, h) {
+            if (col) {
+                addHistory(len, h);
+                len = 0;
+            }
+            len += size;
+            addHistory(len, h);
+            return countPatterns(h);
+        }
+
+        for (var pass = 0; pass < 2; pass++) {
+            for (var a = 0; a < size; a++) {
+                color = false;
+                run = 0;
+                hist = [0, 0, 0, 0, 0, 0, 0];
+                for (var b = 0; b < size; b++) {
+                    var v = pass === 0 ? m[a][b] : m[b][a];
+                    if (v === color) {
+                        run++;
+                        if (run === 5) result += 3;
+                        else if (run > 5) result++;
+                    } else {
+                        addHistory(run, hist);
+                        if (!color) result += countPatterns(hist) * 40;
+                        color = v;
+                        run = 1;
+                    }
+                }
+                result += terminate(color, run, hist) * 40;
+            }
+        }
+
+        for (y = 0; y < size - 1; y++) {
+            for (x = 0; x < size - 1; x++) {
+                var c = m[y][x];
+                if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) {
+                    result += 3;
+                }
+            }
+        }
+
+        var dark = 0;
+        for (y = 0; y < size; y++) {
+            for (x = 0; x < size; x++) if (m[y][x]) dark++;
+        }
+        var total = size * size;
+        var k = Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1;
+        result += k * 10;
+        self = null;
+        return result;
+    };
+
+    /*
+        encode(text, ecl, boostEcl) ->
+        { version, size, ecl, eclName, mask, modules[y][x], isFunction[y][x] }
+    */
+    function encode(text, ecl, boostEcl) {
+        if (text === null || text === undefined) text = "";
+        text = String(text);
+
+        var seg = makeSegment(text);
+        var ver, used = -1;
+
+        for (ver = 1; ver <= 40; ver++) {
+            used = segmentBitLength(seg, ver);
+            if (used >= 0 && used <= numDataCodewords(ver, ecl) * 8) break;
+        }
+        if (ver > 40) {
+            throw new Error("Слишком много данных для QR-кода " +
+                "(уровень " + ECL_NAMES[ecl] + "). Сократите текст " +
+                "или выберите уровень коррекции ниже.");
+        }
+
+        if (boostEcl) {
+            for (var e = ecl + 1; e <= 3; e++) {
+                if (used <= numDataCodewords(ver, e) * 8) ecl = e;
+            }
+        }
+
+        var bb = [];
+        appendBits(seg.mode.ind, 4, bb);
+        appendBits(seg.count, ccBits(seg.mode, ver), bb);
+        for (var i = 0; i < seg.bits.length; i++) bb.push(seg.bits[i]);
+
+        var cap = numDataCodewords(ver, ecl) * 8;
+        appendBits(0, Math.min(4, cap - bb.length), bb);
+        appendBits(0, (8 - bb.length % 8) % 8, bb);
+        for (var pad = 0xEC; bb.length < cap; pad ^= 0xEC ^ 0x11) appendBits(pad, 8, bb);
+
+        var data = newArray(bb.length / 8, 0);
+        for (i = 0; i < bb.length; i++) data[i >>> 3] |= bb[i] << (7 - (i & 7));
+
+        var mx = new Matrix(ver, ecl);
+        mx.drawFunctionPatterns();
+        mx.drawCodewords(addEccAndInterleave(data, ver, ecl));
+
+        var best = 0, minPenalty = 1e9;
+        for (var mask = 0; mask < 8; mask++) {
+            mx.applyMask(mask);
+            mx.drawFormatBits(mask);
+            var p = mx.penalty();
+            if (p < minPenalty) {
+                best = mask;
+                minPenalty = p;
+            }
+            mx.applyMask(mask);
+        }
+        mx.applyMask(best);
+        mx.drawFormatBits(best);
+
+        return {
+            version: ver,
+            size: mx.size,
+            ecl: ecl,
+            eclName: ECL_NAMES[ecl],
+            mask: best,
+            modules: mx.modules,
+            isFunction: mx.isFunction
+        };
+    }
+
+    // =====================================================================
+    // СОДЕРЖИМОЕ
+    // =====================================================================
+
+    var CONTENT_TYPES = [
+        "Ссылка (URL)",
+        "Текст",
+        "Email",
+        "Телефон",
+        "SMS",
+        "Wi-Fi",
+        "Визитка (vCard)"
+    ];
+
+    function wifiEscape(s) {
+        return String(s).replace(/([\\;,:"])/g, "\\$1");
+    }
+
+    function vcardEscape(s) {
+        return String(s)
+            .replace(/\\/g, "\\\\")
+            .replace(/([;,])/g, "\\$1")
+            .replace(/\r\n|\r|\n/g, "\\n");
+    }
+
+    function cleanPhone(s) {
+        return String(s).replace(/[^\d+]/g, "");
+    }
+
+    /*
+        buildContent(s) -> { text: "...", error: null | "..." }
+    */
+    function buildContent(s) {
+        var t = s.type, v, parts;
+
+        if (t === 0) {
+            v = trim(s.url);
+            if (!v) return { text: "", error: "Введите адрес ссылки." };
+            if (!/^[a-z][a-z0-9+.\-]*:/i.test(v)) v = "https://" + v;
+            return { text: v, error: null };
+        }
+
+        if (t === 1) {
+            if (!s.text || !String(s.text).length) {
+                return { text: "", error: "Введите текст." };
+            }
+            return { text: String(s.text), error: null };
+        }
+
+        if (t === 2) {
+            v = trim(s.email);
+            if (!v || v.indexOf("@") < 1) {
+                return { text: "", error: "Введите корректный email." };
+            }
+            parts = [];
+            if (trim(s.emailSubj)) parts.push("subject=" + encodeURIComponent(trim(s.emailSubj)));
+            if (s.emailBody && String(s.emailBody).length) {
+                parts.push("body=" + encodeURIComponent(String(s.emailBody)));
+            }
+            return {
+                text: "mailto:" + v + (parts.length ? "?" + parts.join("&") : ""),
+                error: null
+            };
+        }
+
+        if (t === 3) {
+            v = cleanPhone(s.phone);
+            if (v.replace(/\+/g, "").length < 3) {
+                return { text: "", error: "Введите номер телефона." };
+            }
+            return { text: "tel:" + v, error: null };
+        }
+
+        if (t === 4) {
+            v = cleanPhone(s.smsNum);
+            if (v.replace(/\+/g, "").length < 3) {
+                return { text: "", error: "Введите номер для SMS." };
+            }
+            return { text: "SMSTO:" + v + ":" + (s.smsText || ""), error: null };
+        }
+
+        if (t === 5) {
+            if (!s.wifiSsid || !String(s.wifiSsid).length) {
+                return { text: "", error: "Введите имя сети Wi-Fi (SSID)." };
+            }
+            var sec = ["WPA", "WEP", "nopass"][s.wifiSec] || "WPA";
+            if (sec !== "nopass" && (!s.wifiPass || !String(s.wifiPass).length)) {
+                return { text: "", error: "Введите пароль Wi-Fi или выберите «Без пароля»." };
+            }
+            v = "WIFI:T:" + sec + ";S:" + wifiEscape(s.wifiSsid) + ";";
+            if (sec !== "nopass") v += "P:" + wifiEscape(s.wifiPass) + ";";
+            if (s.wifiHidden) v += "H:true;";
+            return { text: v + ";", error: null };
+        }
+
+        if (t === 6) {
+            var first = trim(s.vcFirst), last = trim(s.vcLast);
+            if (!first && !last && !trim(s.vcOrg)) {
+                return { text: "", error: "Заполните имя, фамилию или организацию." };
+            }
+            var L = ["BEGIN:VCARD", "VERSION:3.0"];
+            L.push("N:" + vcardEscape(last) + ";" + vcardEscape(first) + ";;;");
+            L.push("FN:" + vcardEscape(trim(first + " " + last) || trim(s.vcOrg)));
+            if (trim(s.vcOrg)) L.push("ORG:" + vcardEscape(trim(s.vcOrg)));
+            if (trim(s.vcTitle)) L.push("TITLE:" + vcardEscape(trim(s.vcTitle)));
+            if (trim(s.vcPhone)) L.push("TEL;TYPE=WORK,VOICE:" + cleanPhone(s.vcPhone));
+            if (trim(s.vcMobile)) L.push("TEL;TYPE=CELL:" + cleanPhone(s.vcMobile));
+            if (trim(s.vcEmail)) L.push("EMAIL:" + trim(s.vcEmail));
+            if (trim(s.vcUrl)) L.push("URL:" + trim(s.vcUrl));
+            if (trim(s.vcAddr)) L.push("ADR;TYPE=WORK:;;" + vcardEscape(trim(s.vcAddr)) + ";;;;");
+            L.push("END:VCARD");
+            return { text: L.join("\r\n"), error: null };
+        }
+
+        return { text: "", error: "Неизвестный тип содержимого." };
+    }
+
+    // =====================================================================
+    // ГЕОМЕТРИЯ
+    // Функции считают в единицах модуля (начало — левый верхний угол кода),
+    // а точки сразу создаются в формате entirePath InDesign, уже в pt:
+    //     [ [входящая ручка], [якорь], [исходящая ручка] ]
+    // Смещение и размер модуля задаются в buildGeometry (TX, TY, TM).
+    // Все внешние контуры — по часовой стрелке (ось Y вниз), дыры — против.
+    // =====================================================================
+
+    var KAPPA = 0.5522847498;
+    var TX = 0, TY = 0, TM = 1;
+
+    function P(x, y) {
+        var a = [TX + x * TM, TY + y * TM];
+        return [a, a, a];
+    }
+
+    function PH(ax, ay, ix, iy, ox, oy) {
+        return [
+            [TX + ix * TM, TY + iy * TM],
+            [TX + ax * TM, TY + ay * TM],
+            [TX + ox * TM, TY + oy * TM]
+        ];
+    }
+
+    function reversePath(p) {
+        var r = [];
+        for (var i = p.length - 1; i >= 0; i--) {
+            r.push([p[i][2], p[i][1], p[i][0]]);
+        }
+        return r;
+    }
+
+    function rectPath(x, y, w, h) {
+        return [P(x, y), P(x + w, y), P(x + w, y + h), P(x, y + h)];
+    }
+
+    function ellipsePath(x, y, w, h) {
+        var rx = w / 2, ry = h / 2, cx = x + rx, cy = y + ry;
+        var kx = rx * KAPPA, ky = ry * KAPPA;
+        return [
+            PH(cx, y, cx - kx, y, cx + kx, y),
+            PH(x + w, cy, x + w, cy - ky, x + w, cy + ky),
+            PH(cx, y + h, cx + kx, y + h, cx - kx, y + h),
+            PH(x, cy, x, cy + ky, x, cy - ky)
+        ];
+    }
+
+    function roundRectPath(x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        if (r <= 1e-9) return rectPath(x, y, w, h);
+        if (r >= w / 2 - 1e-9 && r >= h / 2 - 1e-9) return ellipsePath(x, y, w, h);
+        var k = r * KAPPA;
+        return [
+            PH(x + r, y, x + r - k, y, x + r, y),
+            PH(x + w - r, y, x + w - r, y, x + w - r + k, y),
+            PH(x + w, y + r, x + w, y + r - k, x + w, y + r),
+            PH(x + w, y + h - r, x + w, y + h - r, x + w, y + h - r + k),
+            PH(x + w - r, y + h, x + w - r + k, y + h, x + w - r, y + h),
+            PH(x + r, y + h, x + r, y + h, x + r - k, y + h),
+            PH(x, y + h - r, x, y + h - r + k, x, y + h - r),
+            PH(x, y + r, x, y + r, x, y + r - k)
+        ];
+    }
+
+    var DIR_X = [1, 0, -1, 0];
+    var DIR_Y = [0, 1, 0, -1];
+
+    /*
+        Трассировка контуров области dark[y][x].
+        Направления: 0 — вправо, 1 — вниз, 2 — влево, 3 — вверх (ось Y вниз).
+        Тёмная клетка всегда справа от ребра: внешние контуры идут по часовой,
+        дырки — против. На «диагональных» вершинах выбирается правый поворот,
+        чтобы клетки, касающиеся углами, не слипались.
+        Возвращает массив контуров; контур — массив углов { x, y, i, o }
+        (i — входящее направление, o — исходящее).
+        Реализовано на плоских массивах: в ExtendScript создание объектов дорого.
+    */
+    function traceContours(dark, n) {
+        var W = n + 1;
+        var outA = newArray(W * W, -1);
+        var outB = newArray(W * W, -1);
+        var starts = [];
+        var x, y, row, up, down;
+
+        function add(v, d) {
+            if (outA[v] < 0) outA[v] = d;
+            else outB[v] = d;
+        }
+
+        for (y = 0; y < n; y++) {
+            row = dark[y];
+            up = y > 0 ? dark[y - 1] : null;
+            down = y < n - 1 ? dark[y + 1] : null;
+            for (x = 0; x < n; x++) {
+                if (!row[x]) continue;
+                if (!up || !up[x]) {
+                    add(y * W + x, 0);
+                    starts.push(y * W + x);
+                }
+                if (x === n - 1 || !row[x + 1]) add(y * W + x + 1, 1);
+                if (!down || !down[x]) add((y + 1) * W + x + 1, 2);
+                if (x === 0 || !row[x - 1]) add((y + 1) * W + x, 3);
+            }
+        }
+
+        // Забирает из вершины ребро направления want (или любое, если want < 0)
+        function take(v, want) {
+            var d = outA[v];
+            if (d >= 0 && (want < 0 || d === want)) {
+                outA[v] = outB[v];
+                outB[v] = -1;
+                return d;
+            }
+            d = outB[v];
+            if (d >= 0 && (want < 0 || d === want)) {
+                outB[v] = -1;
+                return d;
+            }
+            return -1;
+        }
+
+        var contours = [];
+
+        // В каждом замкнутом контуре есть ребро, идущее вправо
+        for (var si = 0; si < starts.length; si++) {
+            var sv = starts[si];
+            if (outA[sv] !== 0 && outB[sv] !== 0) continue;
+
+            var corners = [];
+            var first = take(sv, 0);
+            var d = first;
+            var v = sv;
+
+            while (true) {
+                v += DIR_X[d] + DIR_Y[d] * W;
+                var nd = take(v, (d + 1) % 4);
+                if (nd < 0) nd = take(v, -1);
+                if (nd < 0) break;
+                if (nd !== d) corners.push({ x: v % W, y: Math.floor(v / W), i: d, o: nd });
+                d = nd;
+            }
+
+            // замыкание в стартовой вершине
+            if (d !== first) corners.unshift({ x: sv % W, y: Math.floor(sv / W), i: d, o: first });
+            if (corners.length >= 4) contours.push(corners);
+        }
+
+        return contours;
+    }
+
+    function contourToPath(corners, radius) {
+        var path = [], i, c;
+        if (radius <= 1e-9) {
+            for (i = 0; i < corners.length; i++) path.push(P(corners[i].x, corners[i].y));
+            return path;
+        }
+        var k = radius * KAPPA;
+        for (i = 0; i < corners.length; i++) {
+            c = corners[i];
+            var ix = DIR_X[c.i], iy = DIR_Y[c.i], ox = DIR_X[c.o], oy = DIR_Y[c.o];
+            var ax = c.x - ix * radius, ay = c.y - iy * radius;
+            var bx = c.x + ox * radius, by = c.y + oy * radius;
+            path.push(PH(ax, ay, ax, ay, ax + ix * k, ay + iy * k));
+            path.push(PH(bx, by, bx - ox * k, by - oy * k, bx, by));
+        }
+        return path;
+    }
+
+    function isEyeCell(x, y, n) {
+        return (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+    }
+
+    /*
+        Размер подложки: { w, h, r } в тех же единицах, что и size (сторона кода).
+        s: logoPct / platePct / plateShape / plateRadius / logoAspect
+        plateShape: 0 квадрат, 1 круг, 2 скруглённый квадрат,
+                    3 прямоугольник по пропорциям логотипа: поле вокруг логотипа
+                      со всех сторон одинаковое, длинная сторона = platePct.
+        logoAspect — ширина / высота логотипа (нет — считается 1).
+    */
+    function plateBox(s, size) {
+        var w, h, r = 0;
+        if (s.plateShape === 3) {
+            var a = s.logoAspect > 0 ? s.logoAspect : 1;
+            var l = size * s.logoPct / 100;
+            var pad = size * Math.max(0, s.platePct - s.logoPct) / 100;
+            w = l * Math.min(1, a) + pad;
+            h = l * Math.min(1, 1 / a) + pad;
+            r = Math.min(w, h) * s.plateRadius / 100;
+        } else {
+            w = h = size * s.platePct / 100;
+            if (s.plateShape === 1) r = w / 2;
+            else if (s.plateShape === 2) r = w * s.plateRadius / 100;
+        }
+        return { w: w, h: h, r: Math.max(0, Math.min(r, w / 2, h / 2)) };
+    }
+
+    /*
+        Область под логотипом в единицах модуля: прямоугольник 2hw × 2hh
+        со скруглением r. s: logoPct / plateOn + поля plateBox.
+    */
+    function logoRegion(s, n) {
+        if (!s.logoOn) return null;
+        var hw, hh, r = 0;
+        if (s.plateOn) {
+            var b = plateBox(s, n);
+            hw = b.w / 2;
+            hh = b.h / 2;
+            r = b.r;
+        } else {
+            hw = hh = n * s.logoPct / 100 / 2;
+        }
+        return { cx: n / 2, cy: n / 2, hw: hw, hh: hh, r: r };
+    }
+
+    function cellInRegion(x, y, reg) {
+        var irx = reg.hw - reg.r, iry = reg.hh - reg.r;
+        var x0 = reg.cx - irx, x1 = reg.cx + irx;
+        var y0 = reg.cy - iry, y1 = reg.cy + iry;
+        if (reg.r <= 1e-9) {
+            return x + 1 > x0 + 1e-9 && x < x1 - 1e-9 &&
+                y + 1 > y0 + 1e-9 && y < y1 - 1e-9;
+        }
+        var dx = Math.max(0, x0 - (x + 1), x - x1);
+        var dy = Math.max(0, y0 - (y + 1), y - y1);
+        return Math.sqrt(dx * dx + dy * dy) < reg.r - 1e-9;
+    }
+
+    function regionCells(n, reg) {
+        var g = newGrid(n, false);
+        if (!reg) return g;
+        for (var y = 0; y < n; y++) {
+            for (var x = 0; x < n; x++) {
+                if (!isEyeCell(x, y, n) && cellInRegion(x, y, reg)) g[y][x] = true;
+            }
+        }
+        return g;
+    }
+
+    // Доля модулей кода, перекрытых логотипом / вырезом
+    function coverage(n, reg) {
+        if (!reg) return 0;
+        var g = regionCells(n, reg), cnt = 0;
+        for (var y = 0; y < n; y++) {
+            for (var x = 0; x < n; x++) if (g[y][x]) cnt++;
+        }
+        return cnt / (n * n);
+    }
+
+    // Рекомендуемая предельная доля перекрытия для уровня коррекции
+    var SAFE_COVERAGE = [0.04, 0.09, 0.15, 0.20];
+
+    /*
+        Строит геометрию кода.
+        s.moduleStyle: 0 квадраты, 1 плавный, 2 скруглённые модули, 3 точки
+        s.roundness: 0..50 (% модуля), s.moduleScale: 50..100 (%)
+        s.eyeOuter / s.eyeInner: 0 квадрат, 1 скруглённый, 2 круг
+        cleared: grid клеток, которые надо убрать (вырез), или null
+        ox, oy, m: левый верхний угол кода и размер модуля в pt
+                   (по умолчанию 0, 0, 1 — единицы модуля)
+        -> { modules: [path...], eyes: [path...] }
+    */
+    function buildGeometry(qr, s, cleared, ox, oy, m) {
+        TX = ox || 0;
+        TY = oy || 0;
+        TM = m || 1;
+        var n = qr.size, x, y;
+        var dark = newGrid(n, false);
+        for (y = 0; y < n; y++) {
+            for (x = 0; x < n; x++) {
+                dark[y][x] = qr.modules[y][x] && !isEyeCell(x, y, n) &&
+                    !(cleared && cleared[y][x]);
+            }
+        }
+
+        var modules = [], i;
+        var style = s.moduleStyle;
+
+        if (style === 0 || style === 1) {
+            var rad = style === 1 ? Math.min(0.5, Math.max(0, s.roundness / 100)) : 0;
+            var contours = traceContours(dark, n);
+            for (i = 0; i < contours.length; i++) {
+                modules.push(contourToPath(contours[i], rad));
+            }
+        } else {
+            var sc = Math.min(1, Math.max(0.3, s.moduleScale / 100));
+            var off = (1 - sc) / 2;
+            var rr = sc * Math.min(0.5, Math.max(0, s.roundness / 100));
+            for (y = 0; y < n; y++) {
+                for (x = 0; x < n; x++) {
+                    if (!dark[y][x]) continue;
+                    if (style === 3) modules.push(ellipsePath(x + off, y + off, sc, sc));
+                    else modules.push(roundRectPath(x + off, y + off, sc, sc, rr));
+                }
+            }
+        }
+
+        var eyes = [];
+        var corners = [[0, 0], [n - 7, 0], [0, n - 7]];
+        var outerR = [0, 2.0, 3.5][s.eyeOuter] || 0;
+        var holeR = [0, 1.25, 2.5][s.eyeOuter] || 0;
+        var ballR = [0, 0.9, 1.5][s.eyeInner] || 0;
+        for (i = 0; i < 3; i++) {
+            var ex = corners[i][0], ey = corners[i][1];
+            eyes.push(roundRectPath(ex, ey, 7, 7, outerR));
+            eyes.push(reversePath(roundRectPath(ex + 1, ey + 1, 5, 5, holeR)));
+            eyes.push(roundRectPath(ex + 2, ey + 2, 3, 3, ballR));
+        }
+
+        return { modules: modules, eyes: eyes };
+    }
+
+    // =====================================================================
+    // СЕРИАЛИЗАЦИЯ НАСТРОЕК (без eval)
+    // =====================================================================
+
+    function escapeValue(v) {
+        return String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+    }
+
+    function unescapeValue(v) {
+        return v.replace(/\\(.)/g, function (m, c) {
+            if (c === "n") return "\n";
+            if (c === "r") return "\r";
+            return c;
+        });
+    }
+
+    function serialize(obj) {
+        var lines = [];
+        for (var k in obj) {
+            if (!obj.hasOwnProperty(k)) continue;
+            var v = obj[k], t = typeof v;
+            if (t === "boolean") lines.push(k + "=b:" + (v ? "1" : "0"));
+            else if (t === "number") lines.push(k + "=n:" + v);
+            else if (t === "string") lines.push(k + "=s:" + escapeValue(v));
+        }
+        return lines.join("\n");
+    }
+
+    function deserialize(str) {
+        var obj = {};
+        if (!str) return obj;
+        var lines = String(str).split("\n");
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            var p = line.indexOf("=");
+            if (p < 1) continue;
+            var key = line.substring(0, p);
+            var val = line.substring(p + 1);
+            var t = val.substring(0, 2);
+            val = val.substring(2);
+            if (t === "b:") obj[key] = val === "1";
+            else if (t === "n:") {
+                var num = Number(val);
+                if (!isNaN(num)) obj[key] = num;
+            } else if (t === "s:") obj[key] = unescapeValue(val);
+        }
+        return obj;
+    }
+
+    // =====================================================================
+    // CSV / TXT ДЛЯ ПАКЕТНОГО РЕЖИМА
+    // sep: 0 табуляция, 1 точка с запятой, 2 запятая, 3 без разделителя
+    // =====================================================================
+
+    function splitLine(line, sepChar) {
+        var out = [], cur = "", q = false;
+        for (var i = 0; i < line.length; i++) {
+            var ch = line.charAt(i);
+            if (q) {
+                if (ch === "\"") {
+                    if (line.charAt(i + 1) === "\"") {
+                        cur += "\"";
+                        i++;
+                    } else q = false;
+                } else cur += ch;
+            } else if (ch === "\"" && cur === "") {
+                q = true;
+            } else if (ch === sepChar) {
+                out.push(cur);
+                cur = "";
+            } else cur += ch;
+        }
+        out.push(cur);
+        return out;
+    }
+
+    function parseBatch(text, sep) {
+        text = String(text).replace(/^﻿/, "");
+        var lines = text.split(/\r\n|\r|\n/);
+        var sepChar = ["\t", ";", ",", null][sep];
+        var items = [];
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (!trim(line)) continue;
+            if (sepChar === null) {
+                items.push({ content: trim(line), caption: null });
+            } else {
+                var f = splitLine(line, sepChar);
+                var c = trim(f[0]);
+                if (!c) continue;
+                items.push({
+                    content: c,
+                    caption: f.length > 1 && trim(f[1]) ? trim(f[1]) : null
+                });
+            }
+        }
+        return items;
+    }
+
+    return {
+        ECL_NAMES: ECL_NAMES,
+        CONTENT_TYPES: CONTENT_TYPES,
+        SAFE_COVERAGE: SAFE_COVERAGE,
+        encode: encode,
+        buildContent: buildContent,
+        buildGeometry: buildGeometry,
+        traceContours: traceContours,
+        plateBox: plateBox,
+        logoRegion: logoRegion,
+        regionCells: regionCells,
+        coverage: coverage,
+        isEyeCell: isEyeCell,
+        serialize: serialize,
+        deserialize: deserialize,
+        parseBatch: parseBatch,
+        trim: trim
+    };
+})();
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = {
+  type: 0, url: "example.com/promo", text: "", email: "", emailSubj: "", emailBody: "",
+  phone: "", smsNum: "", smsText: "", wifiSsid: "", wifiPass: "", wifiSec: 0, wifiHidden: false,
+  vcFirst: "", vcLast: "", vcOrg: "", vcTitle: "", vcPhone: "", vcMobile: "", vcEmail: "", vcUrl: "", vcAddr: "",
+  ecl: 0, quiet: 4, moduleStyle: 1, roundness: 35, moduleScale: 85, eyeOuter: 1, eyeInner: 1,
+  codeColor: "#111214", eyeOwn: false, eyeColor: "#d9480f", bgOn: true, bgColor: "#ffffff",
+  logoOn: false, logoPct: 18, plateOn: true, platePct: 22, plateShape: 2, plateRadius: 22,
+  plateColor: "#ffffff", plateStroke: 0, plateStrokeColor: "#111214", cutout: true,
+  captionOn: false, captionText: "{text}", captionPt: 8, captionGap: 2, sizeMM: 40, pngPx: "1024",
+  batchSep: 0, batchFmt: "svg"
+};
+const CONTENT = ["type","url","text","email","emailSubj","emailBody","phone","smsNum","smsText","wifiSsid","wifiPass","wifiSec","wifiHidden","vcFirst","vcLast","vcOrg","vcTitle","vcPhone","vcMobile","vcEmail","vcUrl","vcAddr"];
+const LS_LAST = "qrstudio.web.last", LS_PRESETS = "qrstudio.web.presets";
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+let logo = null; // {data, name, aspect}
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Пропорции логотипа (ширина / высота): у SVG — по width/height или viewBox, как в скрипте для InDesign
+function svgAspect(text) {
+  const tag = (/<svg\b[^>]*>/i.exec(text) || [""])[0];
+  const w = /\swidth\s*=\s*["']\s*([\d.]+)\s*(px|pt|mm|cm|in|pc)?\s*["']/i.exec(tag);
+  const h = /\sheight\s*=\s*["']\s*([\d.]+)\s*(px|pt|mm|cm|in|pc)?\s*["']/i.exec(tag);
+  if (w && h && (w[2] || "") === (h[2] || "") && +w[1] > 0 && +h[1] > 0) return w[1] / h[1];
+  const vb = /viewBox\s*=\s*["']\s*[-\d.eE+]+[\s,]+[-\d.eE+]+[\s,]+([\d.eE+]+)[\s,]+([\d.eE+]+)/i.exec(tag);
+  return vb && +vb[1] > 0 && +vb[2] > 0 ? vb[1] / vb[2] : 0;
+}
+function measureLogo(data) {
+  if (/^data:image\/svg/i.test(data)) {
+    try {
+      const i = data.indexOf(","), head = data.slice(0, i), body = data.slice(i + 1);
+      const text = /;base64/i.test(head) ? new TextDecoder().decode(Uint8Array.from(atob(body), c => c.charCodeAt(0))) : decodeURIComponent(body);
+      const a = svgAspect(text);
+      if (a > 0) return Promise.resolve(a);
+    } catch (e) { /* ниже — по размеру картинки */ }
+  }
+  return new Promise(ok => {
+    const img = new Image();
+    img.onload = () => ok(img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1);
+    img.onerror = () => ok(1);
+    img.src = data;
+  });
+}
+// Ставит логотип; пропорции досчитываются, если их нет (старые пресеты и сохранения)
+function setLogo(l) {
+  logo = l;
+  $("logoName").textContent = l.name;
+  if (!(l.aspect > 0)) measureLogo(l.data).then(a => { if (logo === l) { l.aspect = a; render(); } });
+}
+
+function read() {
+  const s = {};
+  for (const k in DEF) {
+    const el = $(k);
+    if (!el) continue;
+    if (el.type === "checkbox") s[k] = el.checked;
+    else if (typeof DEF[k] === "number") { const v = parseFloat(String(el.value).replace(",", ".")); s[k] = isNaN(v) ? DEF[k] : v; }
+    else s[k] = el.value;
+  }
+  return s;
+}
+function write(s) {
+  for (const k in s) {
+    const el = $(k);
+    if (!el || !(k in DEF)) continue;
+    if (el.type === "checkbox") el.checked = !!s[k]; else el.value = s[k];
+  }
+}
+
+// ---------- SVG ----------
+const f2 = v => Math.round(v * 100) / 100;
+const pt = p => f2(p[0]) + " " + f2(p[1]);
+const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+function pathD(paths) {
+  let d = "";
+  for (const p of paths) {
+    d += "M" + pt(p[0][1]);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      if (same(a[2], a[1]) && same(b[0], b[1])) { if (i + 1 < p.length) d += "L" + pt(b[1]); }
+      else d += "C" + pt(a[2]) + " " + pt(b[0]) + " " + pt(b[1]);
+    }
+    d += "Z";
+  }
+  return d;
+}
+// относительная яркость и контраст по WCAG
+function lum(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return 0;
+  const v = parseInt(m[1], 16), ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const eclOf = s => s.ecl === 0 ? (s.logoOn ? 3 : 1) : s.ecl - 1;
+
+function build(s, text, caption) {
+  const g = Object.assign({}, s, { logoOn: s.logoOn && !!logo, logoAspect: logo && logo.aspect > 0 ? logo.aspect : 1 });
+  const qr = QRCore.encode(text, eclOf(g), true);
+  const n = qr.size, q = Math.max(0, Math.min(10, Math.round(s.quiet))), u = 10;
+  const reg = QRCore.logoRegion(g, n);
+  const cleared = g.logoOn && s.cutout ? QRCore.regionCells(n, reg) : null;
+  const geo = QRCore.buildGeometry(qr, g, cleared, q * u, q * u, u);
+  const W = (n + 2 * q) * u, mmU = s.sizeMM / (n * u);
+  const out = [];
+  let H = W;
+  let cap = "";
+  if (caption) {
+    let fs = (s.captionPt * 25.4 / 72) / mmU;
+    const maxW = (s.bgOn ? W : n * u) * 0.96;
+    const est = caption.length * fs * 0.56;
+    if (est > maxW) fs = maxW / (caption.length * 0.56);
+    const top = (s.bgOn ? W : (q + n) * u) + s.captionGap / mmU;
+    const base = top + fs * 0.9;
+    H = Math.max(W, base + fs * 0.3 + (s.bgOn ? q * u * 0.5 : 0));
+    cap = `<text x="${f2(W / 2)}" y="${f2(base)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${f2(fs)}" fill="${esc(s.codeColor)}">${esc(caption)}</text>`;
+  }
+  if (s.bgOn) out.push(`<rect width="${W}" height="${f2(H)}" fill="${esc(s.bgColor)}"/>`);
+  out.push(`<path fill="${esc(s.codeColor)}" d="${pathD(geo.modules)}"/>`);
+  out.push(`<path fill="${esc(s.eyeOwn ? s.eyeColor : s.codeColor)}" d="${pathD(geo.eyes)}"/>`);
+  if (g.logoOn) {
+    const c = (q + n / 2) * u;
+    if (s.plateOn) {
+      // размер и скругление — из ядра (общие со скриптом для InDesign); обводка внутрь
+      const pb = QRCore.plateBox(g, n * u), sw = Math.min(u * s.plateStroke / 100, pb.w / 2, pb.h / 2);
+      const st = sw > 0 ? ` stroke="${esc(s.plateStrokeColor)}" stroke-width="${f2(sw)}"` : "";
+      if (s.plateShape === 1) out.push(`<circle cx="${c}" cy="${c}" r="${f2(pb.w / 2 - sw / 2)}" fill="${esc(s.plateColor)}"${st}/>`);
+      else {
+        const w = pb.w - sw, h = pb.h - sw, r = Math.max(0, pb.r - sw / 2);
+        out.push(`<rect x="${f2(c - w / 2)}" y="${f2(c - h / 2)}" width="${f2(w)}" height="${f2(h)}" rx="${f2(r)}" fill="${esc(s.plateColor)}"${st}/>`);
+      }
+    }
+    const ls = n * u * s.logoPct / 100;
+    out.push(`<image href="${esc(logo.data)}" x="${f2(c - ls / 2)}" y="${f2(c - ls / 2)}" width="${f2(ls)}" height="${f2(ls)}" preserveAspectRatio="xMidYMid meet"/>`);
+  }
+  if (cap) out.push(cap);
+  const wmm = f2(W * mmU), hmm = f2(H * mmU);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f2(H)}" width="${wmm}mm" height="${hmm}mm">${out.join("")}</svg>`;
+  return { svg, qr, cov: QRCore.coverage(n, reg), hasLogo: g.logoOn, ratio: H / W, mmModule: s.sizeMM / n };
+}
+
+async function png(svg, w, ratio) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("не удалось отрисовать SVG")); img.src = url; });
+    const c = document.createElement("canvas");
+    c.width = w; c.height = Math.round(w * ratio);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, "image/png"));
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- сохранение ----------
+const note = (t, bad) => { const n = $("note"); n.textContent = t; n.className = bad ? "note err" : "note"; };
+async function save(name, data) {
+  if (window.claude && window.claude.use) {
+    let dl = null;
+    try { dl = await window.claude.use("downloads"); } catch (e) { dl = null; }
+    if (!dl) { note("Сохранение файлов в этом окне недоступно. Используйте «Копировать SVG».", true); return; }
+    try { await dl.save({ filename: name, data }); note("Сохранено: " + name); }
+    catch (e) { note(e && e.code === "declined" ? "Сохранение отменено." : "Не удалось сохранить: " + (e && e.message || e), e && e.code !== "declined"); }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  note("Сохранено: " + name);
+}
+const slug = t => String(t).replace(/^[a-z]+:\/\//i, "").replace(/[\\/:*?"<>|\s;,]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "qr";
+
+// ZIP без сжатия
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) {
+  const te = new TextEncoder(), parts = [], cen = [];
+  let off = 0, csz = 0;
+  for (const f of files) {
+    const nm = te.encode(f.name), crc = crc32(f.data), len = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, len, true); lh.setUint32(22, len, true); lh.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(lh.buffer), nm, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, len, true); ch.setUint32(24, len, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + len; csz += 46 + nm.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csz, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+
+// ---------- интерфейс ----------
+let cur = null;
+const captionOf = (s, text, own) => s.captionOn ? (own || s.captionText.replace(/\{text\}/g, text)) : "";
+
+function render() {
+  const s = read();
+  for (const fs of document.querySelectorAll("fieldset[data-type]")) fs.hidden = Number(fs.dataset.type) !== s.type;
+  for (const k of ["roundness", "moduleScale", "logoPct", "platePct", "plateRadius"]) $(k + "V").textContent = s[k];
+  $("wRound").classList.toggle("dim", !(s.moduleStyle === 1 || s.moduleStyle === 2));
+  $("wScale").classList.toggle("dim", s.moduleStyle < 2);
+  $("logoBox").classList.toggle("dim", !s.logoOn);
+  $("plateBox").classList.toggle("dim", !s.plateOn);
+  $("wRad").classList.toggle("dim", s.plateShape !== 2 && s.plateShape !== 3);
+  $("eyeColor").disabled = !s.eyeOwn;
+  $("bgColor").disabled = !s.bgOn;
+  store.set(LS_LAST, Object.assign(s, { _logo: logo && logo.data.length < 400000 ? logo : null }));
+  const warn = $("warn"), rd = $("read");
+  const c = QRCore.buildContent(s);
+  cur = null;
+  warn.className = "warn";
+  if (c.error) { rd.innerHTML = `<span class="err">${esc(c.error)}</span>`; $("prev").innerHTML = ""; return; }
+  if (s.logoOn && s.plateOn && s.platePct < s.logoPct) { warn.textContent = "Подложка меньше логотипа: увеличьте её размер."; warn.className = "warn on"; }
+  try {
+    const r = build(s, c.text, captionOf(s, c.text));
+    cur = { r, s, text: c.text };
+    $("prev").innerHTML = r.svg;
+    const safe = QRCore.SAFE_COVERAGE[r.qr.ecl];
+    const mm = r.mmModule;
+    rd.innerHTML = [
+      `<span>Версия <b>${r.qr.version}</b></span>`,
+      `<span><b>${r.qr.size}×${r.qr.size}</b> модулей</span>`,
+      `<span>Уровень <b>${r.qr.eclName}</b></span>`,
+      `<span>Модуль <b>${mm.toFixed(2).replace(".", ",")} мм</b></span>`,
+      r.hasLogo ? `<span>Перекрытие <b>${Math.round(r.cov * 100)}%</b> из ${Math.round(safe * 100)}%</span>` : ""
+    ].join("");
+    const msgs = [];
+    if (r.hasLogo && r.cov > safe) msgs.push(`Логотип закрывает ${Math.round(r.cov * 100)}% кода, для уровня ${r.qr.eclName} безопасно до ${Math.round(safe * 100)}%. Уменьшите логотип или подложку либо поднимите уровень коррекции.`);
+    if (mm < 0.33) msgs.push("Модуль меньше 0,33 мм: при печати код может не считаться. Увеличьте размер кода или сократите содержимое.");
+    const bg = s.bgOn ? s.bgColor : "#ffffff";
+    const kc = contrast(s.codeColor, bg), ke = s.eyeOwn ? contrast(s.eyeColor, bg) : kc;
+    if (lum(s.codeColor) > lum(bg)) msgs.push("Код светлее фона: многие сканеры не читают инвертированные коды. Сделайте код тёмным, а фон светлым.");
+    else if (Math.min(kc, ke) < 3) msgs.push(`Мало контраста между ${ke < kc ? "цветом «глаз»" : "цветом кода"} и фоном (${Math.min(kc, ke).toFixed(1).replace(".", ",")}:1). Для уверенного считывания нужно не меньше 3:1, лучше 4,5:1.`);
+    if (s.quiet < 2) msgs.push("Белое поле меньше 2 модулей: оставьте вокруг кода свободное место в макете.");
+    if (msgs.length) { warn.textContent = msgs.join(" "); warn.className = "warn on"; }
+    if (s.logoOn && !logo) rd.innerHTML += `<span class="err">Выберите файл логотипа</span>`;
+  } catch (e) { rd.innerHTML = `<span class="err">${esc(e.message)}</span>`; $("prev").innerHTML = ""; }
+}
+
+for (const el of document.querySelectorAll(".ctrl input, .ctrl select, .ctrl textarea")) {
+  if (el.type === "file" || el.id === "batchText" || el.id === "presetName") continue;
+  el.addEventListener("input", render);
+  el.addEventListener("change", render);
+}
+for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
+  for (const x of document.querySelectorAll(".tabs button")) x.setAttribute("aria-selected", x === b ? "true" : "false");
+  for (const p of document.querySelectorAll(".pane")) p.classList.toggle("on", p.id === "p-" + b.dataset.tab);
+});
+
+$("logoFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const ext = file.name.toLowerCase().split(".").pop();
+  if (ext !== "svg" && ext !== "png") { note("Логотип — только SVG или PNG.", true); return; }
+  const fr = new FileReader();
+  fr.onload = async () => {
+    const data = fr.result;
+    setLogo({ data, name: file.name, aspect: await measureLogo(data) });
+    $("logoOn").checked = true; render();
+  };
+  fr.readAsDataURL(file);
+});
+
+$("saveSvg").addEventListener("click", () => { if (cur) save(slug(cur.text) + ".svg", cur.r.svg); });
+$("copySvg").addEventListener("click", async () => {
+  if (!cur) return;
+  try { await navigator.clipboard.writeText(cur.r.svg); note("SVG скопирован в буфер обмена."); }
+  catch (e) { note("Буфер обмена недоступен.", true); }
+});
+$("savePng").addEventListener("click", async () => {
+  if (!cur) return;
+  try { save(slug(cur.text) + ".png", await png(cur.r.svg, Number(cur.s.pngPx), cur.r.ratio)); }
+  catch (e) { note("PNG: " + e.message, true); }
+});
+
+// пресеты
+function presets() { return store.get(LS_PRESETS) || {}; }
+function fillPresets(sel) {
+  const p = presets(), el = $("presetSel");
+  el.innerHTML = `<option value="">Пресет оформления…</option>` + Object.keys(p).map(n => `<option${n === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
+}
+$("presetSel").addEventListener("change", e => {
+  const p = presets()[e.target.value];
+  if (!p) return;
+  write(p.s); if (p.logo) setLogo(p.logo);
+  render();
+});
+$("presetSave").addEventListener("click", () => { $("presetNameRow").hidden = false; $("presetName").value = $("presetSel").value; $("presetName").focus(); });
+$("presetCancel").addEventListener("click", () => { $("presetNameRow").hidden = true; });
+$("presetOk").addEventListener("click", () => {
+  const name = $("presetName").value.trim();
+  if (!name) return;
+  const s = read(), keep = {};
+  for (const k in s) if (!CONTENT.includes(k) && k !== "batchSep" && k !== "batchFmt") keep[k] = s[k];
+  const p = presets(); p[name] = { s: keep, logo: logo && logo.data.length < 400000 ? logo : null };
+  note(store.set(LS_PRESETS, p) ? "Пресет «" + name + "» сохранён." : "Не удалось сохранить пресет в этом браузере.", false);
+  $("presetNameRow").hidden = true; fillPresets(name);
+});
+$("presetDel").addEventListener("click", () => {
+  const name = $("presetSel").value, p = presets();
+  if (!name || !p[name]) return;
+  delete p[name]; store.set(LS_PRESETS, p); fillPresets(""); note("Пресет «" + name + "» удалён.");
+});
+
+// пакет
+function batchItems() { return QRCore.parseBatch($("batchText").value, Number($("batchSep").value)); }
+function batchCount() { $("batchInfo").textContent = "Строк: " + batchItems().length; }
+$("batchText").addEventListener("input", batchCount);
+$("batchSep").addEventListener("change", batchCount);
+$("batchFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => { $("batchText").value = String(fr.result).replace(/^﻿/, ""); batchCount(); };
+  fr.readAsText(file, "utf-8");
+});
+$("batchGo").addEventListener("click", async () => {
+  const items = batchItems(), s = read(), fmt = s.batchFmt, te = new TextEncoder();
+  if (!items.length) { note("Список пуст.", true); return; }
+  const bar = $("batchBar"), files = [], errs = [];
+  bar.className = "bar on";
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i], base = String(i + 1).padStart(3, "0") + "_" + slug(it.caption || it.content);
+    try {
+      const r = build(s, it.content, captionOf(s, it.content, it.caption));
+      if (fmt !== "png") files.push({ name: base + ".svg", data: te.encode(r.svg) });
+      if (fmt !== "svg") files.push({ name: base + ".png", data: new Uint8Array(await (await png(r.svg, Number(s.pngPx), r.ratio)).arrayBuffer()) });
+    } catch (e) { errs.push((i + 1) + ": " + e.message); }
+    bar.firstElementChild.style.width = Math.round((i + 1) / items.length * 100) + "%";
+    if (i % 5 === 4) await new Promise(r => setTimeout(r));
+  }
+  bar.className = "bar";
+  if (errs.length) files.push({ name: "ошибки.txt", data: te.encode(errs.join("\r\n")) });
+  await save("qr-codes.zip", zip(files));
+  if (errs.length) note("Готово, но строк с ошибками: " + errs.length + " (список в ошибки.txt).", true);
+});
+
+// старт
+const last = store.get(LS_LAST);
+write(Object.assign({}, DEF, last || {}));
+if (last && last._logo) setLogo(last._logo);
+$("batchText").value = "https://example.com/item/1\tТовар 1\nhttps://example.com/item/2\tТовар 2\nhttps://example.com/item/3\tТовар 3";
+fillPresets("");
+batchCount();
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Studio</title>
+<meta name="claude:search" content="Генератор векторных QR-кодов с логотипом в браузере. Выбираешь тип содержимого (ссылка, текст, email, телефон, SMS, Wi-Fi, визитка), стиль модулей и угловых маркеров, цвета, подложку под логотип и подпись, видишь живое превью и сохраняешь SVG или PNG. Есть пакетная генерация из списка в ZIP и пресеты оформления. Похоже на онлайн-конструктор QR-кодов для печати.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: инструмент допечатной подготовки, точный и спокойный
+   IDEA приборная панель: большой оттиск кода на белом поле, под ним показания прибора
+   PICTURE живой QR-код в натуральную величину превью, меняется от каждого контрола
+   COLOUR алюминий #e9eaec, чёрный, оранжевая стрелка #ff4f00 для важного; ночь #141517
+   TYPE Geist 600 для заголовка и показаний + Geist для текста
+   LAYOUT ноутбук: слева превью с показаниями (липкое), справа вкладки настроек; телефон: заголовок, превью, настройки */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#cfd1d5,#33363b);--acc:#ff4f00;--ok:light-dark(#0b7a3b,#4cc77f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.top{padding:22px max(4vw,16px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600}
+.top p{margin:0;color:var(--mute);max-width:62ch}
+.app{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;padding:14px max(4vw,16px) 40px;max-width:1320px;margin:0 auto;align-items:start}
+.stage{position:sticky;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.paper{background:#fff;border-radius:8px;display:grid;place-items:center;padding:clamp(12px,3vw,28px);min-height:300px;background-image:linear-gradient(45deg,#f1f1f1 25%,transparent 25%,transparent 75%,#f1f1f1 75%),linear-gradient(45deg,#f1f1f1 25%,transparent 25%,transparent 75%,#f1f1f1 75%);background-size:18px 18px;background-position:0 0,9px 9px}
+.paper svg{width:100%;height:auto;max-height:68vh;display:block}
+.read{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 2px 0;font-weight:500}
+.read span{white-space:nowrap}
+.read b{font-weight:600}
+.warn{margin:10px 2px 0;padding:8px 12px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent);display:none}
+.warn.on{display:block}
+.err{color:var(--acc);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+button,.btn{font:inherit;font-weight:500;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{color:var(--mute);font-size:14px;min-height:1.5em;margin:8px 2px 0}
+.ctrl{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 4px}
+.tabs button{border:0;border-radius:0;background:none;flex:none;padding:0 12px;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.pane{padding:16px;display:none}
+.pane.on{display:grid;gap:14px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+label.f>span{color:var(--mute)}
+input[type=text],input[type=number],input[type=url],input[type=email],input[type=tel],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.col{display:flex;gap:8px;align-items:center}
+input[type=color]{width:52px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:3px;flex:none}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:30px}
+.dim{opacity:.45;pointer-events:none}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:12px}
+.sub{font-size:14px;color:var(--mute);margin:0}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:none}
+.bar.on{display:block}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stage{position:static}}
+@media(max-width:520px){.two,.three{grid-template-columns:minmax(0,1fr)}.preset{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.paper svg{transition:opacity .15s}}
+</style>
+</head>
+<body>
+<header class="top">
+<h1>QR Studio</h1>
+<p>Векторный QR-код с логотипом: настройте справа, сохраните SVG для печати или PNG.</p>
+</header>
+
+<main class="app">
+<section class="stage" aria-label="Превью">
+<div class="paper" id="prev"></div>
+<div class="read" id="read"></div>
+<div class="warn" id="warn"></div>
+<div class="row">
+<button class="main" id="saveSvg" type="button">Сохранить SVG</button>
+<button id="savePng" type="button">Сохранить PNG</button>
+<button id="copySvg" type="button">Копировать SVG</button>
+</div>
+<div class="note" id="note"></div>
+</section>
+
+<section class="ctrl" aria-label="Настройки">
+<div class="tabs" role="tablist">
+<button type="button" role="tab" aria-selected="true" data-tab="content">Содержимое</button>
+<button type="button" role="tab" aria-selected="false" data-tab="look">Вид</button>
+<button type="button" role="tab" aria-selected="false" data-tab="logo">Логотип</button>
+<button type="button" role="tab" aria-selected="false" data-tab="cap">Подпись и экспорт</button>
+<button type="button" role="tab" aria-selected="false" data-tab="batch">Пакет</button>
+</div>
+
+<div class="pane on" id="p-content">
+<label class="f"><span>Тип содержимого</span>
+<select id="type"><option value="0">Ссылка (URL)</option><option value="1">Текст</option><option value="2">Email</option><option value="3">Телефон</option><option value="4">SMS</option><option value="5">Wi-Fi</option><option value="6">Визитка (vCard)</option></select></label>
+<fieldset data-type="0"><label class="f"><span>Адрес (https:// добавится сам)</span><input id="url" type="text" inputmode="url"></label></fieldset>
+<fieldset data-type="1"><label class="f"><span>Текст</span><textarea id="text"></textarea></label></fieldset>
+<fieldset data-type="2"><label class="f"><span>Email получателя</span><input id="email" type="email"></label><label class="f"><span>Тема письма</span><input id="emailSubj" type="text"></label><label class="f"><span>Текст письма</span><textarea id="emailBody"></textarea></label></fieldset>
+<fieldset data-type="3"><label class="f"><span>Номер телефона</span><input id="phone" type="tel"></label></fieldset>
+<fieldset data-type="4"><label class="f"><span>Номер телефона</span><input id="smsNum" type="tel"></label><label class="f"><span>Текст сообщения</span><textarea id="smsText"></textarea></label></fieldset>
+<fieldset data-type="5"><label class="f"><span>Имя сети (SSID)</span><input id="wifiSsid" type="text"></label><label class="f"><span>Пароль</span><input id="wifiPass" type="text"></label>
+<div class="two"><label class="f"><span>Шифрование</span><select id="wifiSec"><option value="0">WPA / WPA2 / WPA3</option><option value="1">WEP</option><option value="2">Без пароля</option></select></label><label class="chk"><input id="wifiHidden" type="checkbox">Скрытая сеть</label></div></fieldset>
+<fieldset data-type="6"><div class="two"><label class="f"><span>Имя</span><input id="vcFirst" type="text"></label><label class="f"><span>Фамилия</span><input id="vcLast" type="text"></label><label class="f"><span>Организация</span><input id="vcOrg" type="text"></label><label class="f"><span>Должность</span><input id="vcTitle" type="text"></label><label class="f"><span>Рабочий телефон</span><input id="vcPhone" type="tel"></label><label class="f"><span>Мобильный</span><input id="vcMobile" type="tel"></label><label class="f"><span>Email</span><input id="vcEmail" type="email"></label><label class="f"><span>Сайт</span><input id="vcUrl" type="text"></label></div><label class="f"><span>Адрес</span><input id="vcAddr" type="text"></label></fieldset>
+</div>
+
+<div class="pane" id="p-look">
+<div class="preset"><select id="presetSel" aria-label="Пресет оформления"></select><button type="button" id="presetDel">Удалить</button><button type="button" id="presetSave">Сохранить как…</button></div>
+<div class="preset" id="presetNameRow" hidden><input id="presetName" type="text" placeholder="Название пресета" aria-label="Название пресета"><button type="button" id="presetOk">Сохранить</button><button type="button" id="presetCancel">Отмена</button></div>
+<div class="two">
+<label class="f"><span>Коррекция ошибок</span><select id="ecl"><option value="0">Авто (H с логотипом, иначе M)</option><option value="1">L — до 7% потерь</option><option value="2">M — до 15% потерь</option><option value="3">Q — до 25% потерь</option><option value="4">H — до 30% потерь</option></select></label>
+<label class="f"><span>Белое поле, модулей (норма 4)</span><input id="quiet" type="number" min="0" max="10" step="1"></label>
+<label class="f"><span>Стиль модулей</span><select id="moduleStyle"><option value="0">Квадраты</option><option value="1">Плавный контур</option><option value="2">Скруглённые модули</option><option value="3">Точки</option></select></label>
+<label class="f" id="wRound"><span>Скругление: <b id="roundnessV"></b>%</span><input id="roundness" type="range" min="0" max="50" step="1"></label>
+<label class="f" id="wScale"><span>Размер модуля: <b id="moduleScaleV"></b>%</span><input id="moduleScale" type="range" min="30" max="100" step="1"></label>
+<label class="f"><span>Рамка «глаз»</span><select id="eyeOuter"><option value="0">Квадрат</option><option value="1">Скруглённая</option><option value="2">Круг</option></select></label>
+<label class="f"><span>Центр «глаз»</span><select id="eyeInner"><option value="0">Квадрат</option><option value="1">Скруглённый</option><option value="2">Круг</option></select></label>
+</div>
+<div class="three">
+<label class="f"><span>Цвет кода</span><input id="codeColor" type="color"></label>
+<div class="f"><label class="chk"><input id="eyeOwn" type="checkbox">Свой цвет «глаз»</label><input id="eyeColor" type="color" aria-label="Цвет глаз"></div>
+<div class="f"><label class="chk"><input id="bgOn" type="checkbox">Фон</label><input id="bgColor" type="color" aria-label="Цвет фона"></div>
+</div>
+</div>
+
+<div class="pane" id="p-logo">
+<label class="chk"><input id="logoOn" type="checkbox">Логотип в центре</label>
+<div id="logoBox" style="display:grid;gap:14px">
+<label class="f"><span>Файл SVG или PNG</span><input id="logoFile" type="file" accept=".svg,.png,image/svg+xml,image/png"></label>
+<p class="sub" id="logoName">Файл не выбран.</p>
+<label class="f"><span>Размер логотипа: <b id="logoPctV"></b>% от кода</span><input id="logoPct" type="range" min="5" max="30" step="1"></label>
+<label class="chk"><input id="plateOn" type="checkbox">Подложка под логотипом</label>
+<div id="plateBox" style="display:grid;gap:14px">
+<label class="f"><span>Размер подложки: <b id="platePctV"></b>% от кода</span><input id="platePct" type="range" min="5" max="40" step="1"></label>
+<div class="two">
+<label class="f"><span>Форма</span><select id="plateShape"><option value="0">Квадрат</option><option value="1">Круг</option><option value="2">Скруглённый квадрат</option><option value="3">Прямоугольник по логотипу</option></select></label>
+<label class="f" id="wRad"><span>Скругление углов: <b id="plateRadiusV"></b>%</span><input id="plateRadius" type="range" min="0" max="50" step="1"></label>
+<label class="f"><span>Цвет подложки</span><input id="plateColor" type="color"></label>
+<label class="f"><span>Обводка, % модуля (0 — нет)</span><input id="plateStroke" type="number" min="0" max="100" step="5"></label>
+<label class="f"><span>Цвет обводки</span><input id="plateStrokeColor" type="color"></label>
+</div>
+</div>
+<label class="chk"><input id="cutout" type="checkbox">Вырезать модули под логотипом</label>
+</div>
+</div>
+
+<div class="pane" id="p-cap">
+<label class="chk"><input id="captionOn" type="checkbox">Подпись под кодом</label>
+<label class="f"><span>Текст подписи ({text} — содержимое кода)</span><input id="captionText" type="text"></label>
+<div class="two">
+<label class="f"><span>Кегль, pt</span><input id="captionPt" type="number" min="3" max="72" step="0.5"></label>
+<label class="f"><span>Отступ от кода, мм</span><input id="captionGap" type="number" min="0" max="100" step="0.5"></label>
+<label class="f"><span>Размер кода в SVG, мм</span><input id="sizeMM" type="number" min="5" max="1000" step="1"></label>
+<label class="f"><span>Ширина PNG, px</span><select id="pngPx"><option>512</option><option>1024</option><option>2048</option><option>4096</option></select></label>
+</div>
+<p class="sub">SVG сохраняется в миллиметрах и вставляется в InDesign или Illustrator в натуральную величину. Цвета в SVG — RGB; для CMYK и Pantone используйте скрипт для InDesign.</p>
+</div>
+
+<div class="pane" id="p-batch">
+<p class="sub">По строке на код. Первый столбец — содержимое, второй (необязательно) — подпись. Ниже пример.</p>
+<label class="f"><span>Список</span><textarea id="batchText" style="min-height:150px"></textarea></label>
+<div class="two">
+<label class="f"><span>Или файл CSV / TXT (UTF-8)</span><input id="batchFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+<label class="f"><span>Разделитель</span><select id="batchSep"><option value="0">Табуляция</option><option value="1">Точка с запятой</option><option value="2">Запятая</option><option value="3">Нет (строка целиком)</option></select></label>
+<label class="f"><span>Формат файлов</span><select id="batchFmt"><option value="svg">SVG</option><option value="png">PNG</option><option value="both">SVG и PNG</option></select></label>
+</div>
+<div class="row" style="margin-top:0"><button class="main" id="batchGo" type="button">Собрать ZIP</button><span class="sub" id="batchInfo"></span></div>
+<div class="bar" id="batchBar"><i></i></div>
+</div>
+</section>
+</main>
+
+<script>
+/*@@QRCORE@@*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = {
+  type: 0, url: "example.com/promo", text: "", email: "", emailSubj: "", emailBody: "",
+  phone: "", smsNum: "", smsText: "", wifiSsid: "", wifiPass: "", wifiSec: 0, wifiHidden: false,
+  vcFirst: "", vcLast: "", vcOrg: "", vcTitle: "", vcPhone: "", vcMobile: "", vcEmail: "", vcUrl: "", vcAddr: "",
+  ecl: 0, quiet: 4, moduleStyle: 1, roundness: 35, moduleScale: 85, eyeOuter: 1, eyeInner: 1,
+  codeColor: "#111214", eyeOwn: false, eyeColor: "#d9480f", bgOn: true, bgColor: "#ffffff",
+  logoOn: false, logoPct: 18, plateOn: true, platePct: 22, plateShape: 2, plateRadius: 22,
+  plateColor: "#ffffff", plateStroke: 0, plateStrokeColor: "#111214", cutout: true,
+  captionOn: false, captionText: "{text}", captionPt: 8, captionGap: 2, sizeMM: 40, pngPx: "1024",
+  batchSep: 0, batchFmt: "svg"
+};
+const CONTENT = ["type","url","text","email","emailSubj","emailBody","phone","smsNum","smsText","wifiSsid","wifiPass","wifiSec","wifiHidden","vcFirst","vcLast","vcOrg","vcTitle","vcPhone","vcMobile","vcEmail","vcUrl","vcAddr"];
+const LS_LAST = "qrstudio.web.last", LS_PRESETS = "qrstudio.web.presets";
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+let logo = null; // {data, name, aspect}
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Пропорции логотипа (ширина / высота): у SVG — по width/height или viewBox, как в скрипте для InDesign
+function svgAspect(text) {
+  const tag = (/<svg\b[^>]*>/i.exec(text) || [""])[0];
+  const w = /\swidth\s*=\s*["']\s*([\d.]+)\s*(px|pt|mm|cm|in|pc)?\s*["']/i.exec(tag);
+  const h = /\sheight\s*=\s*["']\s*([\d.]+)\s*(px|pt|mm|cm|in|pc)?\s*["']/i.exec(tag);
+  if (w && h && (w[2] || "") === (h[2] || "") && +w[1] > 0 && +h[1] > 0) return w[1] / h[1];
+  const vb = /viewBox\s*=\s*["']\s*[-\d.eE+]+[\s,]+[-\d.eE+]+[\s,]+([\d.eE+]+)[\s,]+([\d.eE+]+)/i.exec(tag);
+  return vb && +vb[1] > 0 && +vb[2] > 0 ? vb[1] / vb[2] : 0;
+}
+function measureLogo(data) {
+  if (/^data:image\/svg/i.test(data)) {
+    try {
+      const i = data.indexOf(","), head = data.slice(0, i), body = data.slice(i + 1);
+      const text = /;base64/i.test(head) ? new TextDecoder().decode(Uint8Array.from(atob(body), c => c.charCodeAt(0))) : decodeURIComponent(body);
+      const a = svgAspect(text);
+      if (a > 0) return Promise.resolve(a);
+    } catch (e) { /* ниже — по размеру картинки */ }
+  }
+  return new Promise(ok => {
+    const img = new Image();
+    img.onload = () => ok(img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1);
+    img.onerror = () => ok(1);
+    img.src = data;
+  });
+}
+// Ставит логотип; пропорции досчитываются, если их нет (старые пресеты и сохранения)
+function setLogo(l) {
+  logo = l;
+  $("logoName").textContent = l.name;
+  if (!(l.aspect > 0)) measureLogo(l.data).then(a => { if (logo === l) { l.aspect = a; render(); } });
+}
+
+function read() {
+  const s = {};
+  for (const k in DEF) {
+    const el = $(k);
+    if (!el) continue;
+    if (el.type === "checkbox") s[k] = el.checked;
+    else if (typeof DEF[k] === "number") { const v = parseFloat(String(el.value).replace(",", ".")); s[k] = isNaN(v) ? DEF[k] : v; }
+    else s[k] = el.value;
+  }
+  return s;
+}
+function write(s) {
+  for (const k in s) {
+    const el = $(k);
+    if (!el || !(k in DEF)) continue;
+    if (el.type === "checkbox") el.checked = !!s[k]; else el.value = s[k];
+  }
+}
+
+// ---------- SVG ----------
+const f2 = v => Math.round(v * 100) / 100;
+const pt = p => f2(p[0]) + " " + f2(p[1]);
+const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+function pathD(paths) {
+  let d = "";
+  for (const p of paths) {
+    d += "M" + pt(p[0][1]);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      if (same(a[2], a[1]) && same(b[0], b[1])) { if (i + 1 < p.length) d += "L" + pt(b[1]); }
+      else d += "C" + pt(a[2]) + " " + pt(b[0]) + " " + pt(b[1]);
+    }
+    d += "Z";
+  }
+  return d;
+}
+// относительная яркость и контраст по WCAG
+function lum(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return 0;
+  const v = parseInt(m[1], 16), ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const eclOf = s => s.ecl === 0 ? (s.logoOn ? 3 : 1) : s.ecl - 1;
+
+function build(s, text, caption) {
+  const g = Object.assign({}, s, { logoOn: s.logoOn && !!logo, logoAspect: logo && logo.aspect > 0 ? logo.aspect : 1 });
+  const qr = QRCore.encode(text, eclOf(g), true);
+  const n = qr.size, q = Math.max(0, Math.min(10, Math.round(s.quiet))), u = 10;
+  const reg = QRCore.logoRegion(g, n);
+  const cleared = g.logoOn && s.cutout ? QRCore.regionCells(n, reg) : null;
+  const geo = QRCore.buildGeometry(qr, g, cleared, q * u, q * u, u);
+  const W = (n + 2 * q) * u, mmU = s.sizeMM / (n * u);
+  const out = [];
+  let H = W;
+  let cap = "";
+  if (caption) {
+    let fs = (s.captionPt * 25.4 / 72) / mmU;
+    const maxW = (s.bgOn ? W : n * u) * 0.96;
+    const est = caption.length * fs * 0.56;
+    if (est > maxW) fs = maxW / (caption.length * 0.56);
+    const top = (s.bgOn ? W : (q + n) * u) + s.captionGap / mmU;
+    const base = top + fs * 0.9;
+    H = Math.max(W, base + fs * 0.3 + (s.bgOn ? q * u * 0.5 : 0));
+    cap = `<text x="${f2(W / 2)}" y="${f2(base)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${f2(fs)}" fill="${esc(s.codeColor)}">${esc(caption)}</text>`;
+  }
+  if (s.bgOn) out.push(`<rect width="${W}" height="${f2(H)}" fill="${esc(s.bgColor)}"/>`);
+  out.push(`<path fill="${esc(s.codeColor)}" d="${pathD(geo.modules)}"/>`);
+  out.push(`<path fill="${esc(s.eyeOwn ? s.eyeColor : s.codeColor)}" d="${pathD(geo.eyes)}"/>`);
+  if (g.logoOn) {
+    const c = (q + n / 2) * u;
+    if (s.plateOn) {
+      // размер и скругление — из ядра (общие со скриптом для InDesign); обводка внутрь
+      const pb = QRCore.plateBox(g, n * u), sw = Math.min(u * s.plateStroke / 100, pb.w / 2, pb.h / 2);
+      const st = sw > 0 ? ` stroke="${esc(s.plateStrokeColor)}" stroke-width="${f2(sw)}"` : "";
+      if (s.plateShape === 1) out.push(`<circle cx="${c}" cy="${c}" r="${f2(pb.w / 2 - sw / 2)}" fill="${esc(s.plateColor)}"${st}/>`);
+      else {
+        const w = pb.w - sw, h = pb.h - sw, r = Math.max(0, pb.r - sw / 2);
+        out.push(`<rect x="${f2(c - w / 2)}" y="${f2(c - h / 2)}" width="${f2(w)}" height="${f2(h)}" rx="${f2(r)}" fill="${esc(s.plateColor)}"${st}/>`);
+      }
+    }
+    const ls = n * u * s.logoPct / 100;
+    out.push(`<image href="${esc(logo.data)}" x="${f2(c - ls / 2)}" y="${f2(c - ls / 2)}" width="${f2(ls)}" height="${f2(ls)}" preserveAspectRatio="xMidYMid meet"/>`);
+  }
+  if (cap) out.push(cap);
+  const wmm = f2(W * mmU), hmm = f2(H * mmU);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f2(H)}" width="${wmm}mm" height="${hmm}mm">${out.join("")}</svg>`;
+  return { svg, qr, cov: QRCore.coverage(n, reg), hasLogo: g.logoOn, ratio: H / W, mmModule: s.sizeMM / n };
+}
+
+async function png(svg, w, ratio) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("не удалось отрисовать SVG")); img.src = url; });
+    const c = document.createElement("canvas");
+    c.width = w; c.height = Math.round(w * ratio);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, "image/png"));
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- сохранение ----------
+const note = (t, bad) => { const n = $("note"); n.textContent = t; n.className = bad ? "note err" : "note"; };
+async function save(name, data) {
+  if (window.claude && window.claude.use) {
+    let dl = null;
+    try { dl = await window.claude.use("downloads"); } catch (e) { dl = null; }
+    if (!dl) { note("Сохранение файлов в этом окне недоступно. Используйте «Копировать SVG».", true); return; }
+    try { await dl.save({ filename: name, data }); note("Сохранено: " + name); }
+    catch (e) { note(e && e.code === "declined" ? "Сохранение отменено." : "Не удалось сохранить: " + (e && e.message || e), e && e.code !== "declined"); }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  note("Сохранено: " + name);
+}
+const slug = t => String(t).replace(/^[a-z]+:\/\//i, "").replace(/[\\/:*?"<>|\s;,]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "qr";
+
+// ZIP без сжатия
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) {
+  const te = new TextEncoder(), parts = [], cen = [];
+  let off = 0, csz = 0;
+  for (const f of files) {
+    const nm = te.encode(f.name), crc = crc32(f.data), len = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, len, true); lh.setUint32(22, len, true); lh.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(lh.buffer), nm, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, len, true); ch.setUint32(24, len, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + len; csz += 46 + nm.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csz, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+
+// ---------- интерфейс ----------
+let cur = null;
+const captionOf = (s, text, own) => s.captionOn ? (own || s.captionText.replace(/\{text\}/g, text)) : "";
+
+function render() {
+  const s = read();
+  for (const fs of document.querySelectorAll("fieldset[data-type]")) fs.hidden = Number(fs.dataset.type) !== s.type;
+  for (const k of ["roundness", "moduleScale", "logoPct", "platePct", "plateRadius"]) $(k + "V").textContent = s[k];
+  $("wRound").classList.toggle("dim", !(s.moduleStyle === 1 || s.moduleStyle === 2));
+  $("wScale").classList.toggle("dim", s.moduleStyle < 2);
+  $("logoBox").classList.toggle("dim", !s.logoOn);
+  $("plateBox").classList.toggle("dim", !s.plateOn);
+  $("wRad").classList.toggle("dim", s.plateShape !== 2 && s.plateShape !== 3);
+  $("eyeColor").disabled = !s.eyeOwn;
+  $("bgColor").disabled = !s.bgOn;
+  store.set(LS_LAST, Object.assign(s, { _logo: logo && logo.data.length < 400000 ? logo : null }));
+  const warn = $("warn"), rd = $("read");
+  const c = QRCore.buildContent(s);
+  cur = null;
+  warn.className = "warn";
+  if (c.error) { rd.innerHTML = `<span class="err">${esc(c.error)}</span>`; $("prev").innerHTML = ""; return; }
+  if (s.logoOn && s.plateOn && s.platePct < s.logoPct) { warn.textContent = "Подложка меньше логотипа: увеличьте её размер."; warn.className = "warn on"; }
+  try {
+    const r = build(s, c.text, captionOf(s, c.text));
+    cur = { r, s, text: c.text };
+    $("prev").innerHTML = r.svg;
+    const safe = QRCore.SAFE_COVERAGE[r.qr.ecl];
+    const mm = r.mmModule;
+    rd.innerHTML = [
+      `<span>Версия <b>${r.qr.version}</b></span>`,
+      `<span><b>${r.qr.size}×${r.qr.size}</b> модулей</span>`,
+      `<span>Уровень <b>${r.qr.eclName}</b></span>`,
+      `<span>Модуль <b>${mm.toFixed(2).replace(".", ",")} мм</b></span>`,
+      r.hasLogo ? `<span>Перекрытие <b>${Math.round(r.cov * 100)}%</b> из ${Math.round(safe * 100)}%</span>` : ""
+    ].join("");
+    const msgs = [];
+    if (r.hasLogo && r.cov > safe) msgs.push(`Логотип закрывает ${Math.round(r.cov * 100)}% кода, для уровня ${r.qr.eclName} безопасно до ${Math.round(safe * 100)}%. Уменьшите логотип или подложку либо поднимите уровень коррекции.`);
+    if (mm < 0.33) msgs.push("Модуль меньше 0,33 мм: при печати код может не считаться. Увеличьте размер кода или сократите содержимое.");
+    const bg = s.bgOn ? s.bgColor : "#ffffff";
+    const kc = contrast(s.codeColor, bg), ke = s.eyeOwn ? contrast(s.eyeColor, bg) : kc;
+    if (lum(s.codeColor) > lum(bg)) msgs.push("Код светлее фона: многие сканеры не читают инвертированные коды. Сделайте код тёмным, а фон светлым.");
+    else if (Math.min(kc, ke) < 3) msgs.push(`Мало контраста между ${ke < kc ? "цветом «глаз»" : "цветом кода"} и фоном (${Math.min(kc, ke).toFixed(1).replace(".", ",")}:1). Для уверенного считывания нужно не меньше 3:1, лучше 4,5:1.`);
+    if (s.quiet < 2) msgs.push("Белое поле меньше 2 модулей: оставьте вокруг кода свободное место в макете.");
+    if (msgs.length) { warn.textContent = msgs.join(" "); warn.className = "warn on"; }
+    if (s.logoOn && !logo) rd.innerHTML += `<span class="err">Выберите файл логотипа</span>`;
+  } catch (e) { rd.innerHTML = `<span class="err">${esc(e.message)}</span>`; $("prev").innerHTML = ""; }
+}
+
+for (const el of document.querySelectorAll(".ctrl input, .ctrl select, .ctrl textarea")) {
+  if (el.type === "file" || el.id === "batchText" || el.id === "presetName") continue;
+  el.addEventListener("input", render);
+  el.addEventListener("change", render);
+}
+for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
+  for (const x of document.querySelectorAll(".tabs button")) x.setAttribute("aria-selected", x === b ? "true" : "false");
+  for (const p of document.querySelectorAll(".pane")) p.classList.toggle("on", p.id === "p-" + b.dataset.tab);
+});
+
+$("logoFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const ext = file.name.toLowerCase().split(".").pop();
+  if (ext !== "svg" && ext !== "png") { note("Логотип — только SVG или PNG.", true); return; }
+  const fr = new FileReader();
+  fr.onload = async () => {
+    const data = fr.result;
+    setLogo({ data, name: file.name, aspect: await measureLogo(data) });
+    $("logoOn").checked = true; render();
+  };
+  fr.readAsDataURL(file);
+});
+
+$("saveSvg").addEventListener("click", () => { if (cur) save(slug(cur.text) + ".svg", cur.r.svg); });
+$("copySvg").addEventListener("click", async () => {
+  if (!cur) return;
+  try { await navigator.clipboard.writeText(cur.r.svg); note("SVG скопирован в буфер обмена."); }
+  catch (e) { note("Буфер обмена недоступен.", true); }
+});
+$("savePng").addEventListener("click", async () => {
+  if (!cur) return;
+  try { save(slug(cur.text) + ".png", await png(cur.r.svg, Number(cur.s.pngPx), cur.r.ratio)); }
+  catch (e) { note("PNG: " + e.message, true); }
+});
+
+// пресеты
+function presets() { return store.get(LS_PRESETS) || {}; }
+function fillPresets(sel) {
+  const p = presets(), el = $("presetSel");
+  el.innerHTML = `<option value="">Пресет оформления…</option>` + Object.keys(p).map(n => `<option${n === sel ? " selected" : ""}>${esc(n)}</option>`).join("");
+}
+$("presetSel").addEventListener("change", e => {
+  const p = presets()[e.target.value];
+  if (!p) return;
+  write(p.s); if (p.logo) setLogo(p.logo);
+  render();
+});
+$("presetSave").addEventListener("click", () => { $("presetNameRow").hidden = false; $("presetName").value = $("presetSel").value; $("presetName").focus(); });
+$("presetCancel").addEventListener("click", () => { $("presetNameRow").hidden = true; });
+$("presetOk").addEventListener("click", () => {
+  const name = $("presetName").value.trim();
+  if (!name) return;
+  const s = read(), keep = {};
+  for (const k in s) if (!CONTENT.includes(k) && k !== "batchSep" && k !== "batchFmt") keep[k] = s[k];
+  const p = presets(); p[name] = { s: keep, logo: logo && logo.data.length < 400000 ? logo : null };
+  note(store.set(LS_PRESETS, p) ? "Пресет «" + name + "» сохранён." : "Не удалось сохранить пресет в этом браузере.", false);
+  $("presetNameRow").hidden = true; fillPresets(name);
+});
+$("presetDel").addEventListener("click", () => {
+  const name = $("presetSel").value, p = presets();
+  if (!name || !p[name]) return;
+  delete p[name]; store.set(LS_PRESETS, p); fillPresets(""); note("Пресет «" + name + "» удалён.");
+});
+
+// пакет
+function batchItems() { return QRCore.parseBatch($("batchText").value, Number($("batchSep").value)); }
+function batchCount() { $("batchInfo").textContent = "Строк: " + batchItems().length; }
+$("batchText").addEventListener("input", batchCount);
+$("batchSep").addEventListener("change", batchCount);
+$("batchFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => { $("batchText").value = String(fr.result).replace(/^﻿/, ""); batchCount(); };
+  fr.readAsText(file, "utf-8");
+});
+$("batchGo").addEventListener("click", async () => {
+  const items = batchItems(), s = read(), fmt = s.batchFmt, te = new TextEncoder();
+  if (!items.length) { note("Список пуст.", true); return; }
+  const bar = $("batchBar"), files = [], errs = [];
+  bar.className = "bar on";
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i], base = String(i + 1).padStart(3, "0") + "_" + slug(it.caption || it.content);
+    try {
+      const r = build(s, it.content, captionOf(s, it.content, it.caption));
+      if (fmt !== "png") files.push({ name: base + ".svg", data: te.encode(r.svg) });
+      if (fmt !== "svg") files.push({ name: base + ".png", data: new Uint8Array(await (await png(r.svg, Number(s.pngPx), r.ratio)).arrayBuffer()) });
+    } catch (e) { errs.push((i + 1) + ": " + e.message); }
+    bar.firstElementChild.style.width = Math.round((i + 1) / items.length * 100) + "%";
+    if (i % 5 === 4) await new Promise(r => setTimeout(r));
+  }
+  bar.className = "bar";
+  if (errs.length) files.push({ name: "ошибки.txt", data: te.encode(errs.join("\r\n")) });
+  await save("qr-codes.zip", zip(files));
+  if (errs.length) note("Готово, но строк с ошибками: " + errs.length + " (список в ошибки.txt).", true);
+});
+
+// старт
+const last = store.get(LS_LAST);
+write(Object.assign({}, DEF, last || {}));
+if (last && last._logo) setLogo(last._logo);
+$("batchText").value = "https://example.com/item/1\tТовар 1\nhttps://example.com/item/2\tТовар 2\nhttps://example.com/item/3\tТовар 3";
+fillPresets("");
+batchCount();
+render();
+}
+</script>
+</body>
+</html>
